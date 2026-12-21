@@ -17,9 +17,9 @@ body.cust #nav,body.cust #logout{display:none!important}
 <meta name="claude:viewport-fit-sides" content="cover">
 <style>
 /* four tabs (order, companies, parties, orders), one column, sticky total on the order tab */
-:root{--bg:#f8f5f1;--card:#fff;--fg:#231d17;--mut:#6a6157;--line:#ded5ca;--acc:#b8530c;--hi:#e88030;--on:#fff;--ok:#136b46;--f:"Mukta",system-ui,sans-serif;--d:"Baloo 2","Mukta",system-ui,sans-serif}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#181512;--card:#221e1a;--fg:#f2ede6;--mut:#aaa093;--line:#3b342d;--acc:#f0a060;--hi:#f0a060;--on:#1f1208;--ok:#5fd0a0;color-scheme:dark}}
-:root[data-theme="dark"]{--bg:#181512;--card:#221e1a;--fg:#f2ede6;--mut:#aaa093;--line:#3b342d;--acc:#f0a060;--hi:#f0a060;--on:#1f1208;--ok:#5fd0a0;color-scheme:dark}
+:root{--bg:#f5f8fe;--card:#fff;--fg:#0f1b33;--mut:#56637c;--line:#d3dcee;--acc:#1c4fb3;--hi:#e8650a;--on:#fff;--ok:#136b46;--f:"Mukta",system-ui,sans-serif;--d:"Baloo 2","Mukta",system-ui,sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e1626;--card:#16213a;--fg:#e8eefc;--mut:#9fb0d0;--line:#2a3a5c;--acc:#7aa7ff;--hi:#ff9a40;--on:#08142b;--ok:#5fd0a0;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0e1626;--card:#16213a;--fg:#e8eefc;--mut:#9fb0d0;--line:#2a3a5c;--acc:#7aa7ff;--hi:#ff9a40;--on:#08142b;--ok:#5fd0a0;color-scheme:dark}
 *{box-sizing:border-box}
 body{background:var(--bg);color:var(--fg);font:16px/1.45 var(--f)}
 .wrap{max-width:720px;margin:0 auto;padding-block:16px 24px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;gap:14px}
@@ -760,6 +760,8 @@ const STATUS=['New','Confirmed','Packed','Dispatched','Delivered','Cancelled'];
 document.head.append(el('style',{textContent:`
 body.sales [data-v=visits],body.sales [data-v=reports],body.cust [data-v=visits],body.cust [data-v=reports]{display:none!important}
 html body.cust button#logout{display:inline-block!important}
+html body #save{background:var(--hi);border-color:var(--hi);color:#fff}
+html body button.fill{background:var(--acc);border-color:var(--acc);color:var(--on)}
 .pill.rejected,.pill.revoked{border-color:#c03030;color:#c03030}
 .tbl{overflow-x:auto}.tbl table{width:100%;border-collapse:collapse;font-size:13px}.tbl th,.tbl td{border-bottom:1px solid var(--line);padding:6px 7px;text-align:left;white-space:nowrap}.tbl th{color:var(--mut);font-weight:600}
 .tbl tr.click{cursor:pointer}.tbl tr.click:hover{background:var(--bg)}
