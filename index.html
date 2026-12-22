@@ -1033,7 +1033,7 @@ $('nav').addEventListener('click',async e=>{const b=e.target.closest&&e.target.c
   e.stopPropagation();
   const r=await askPw('Settings are locked. Enter the owner password.',false,'Open Settings');if(!r)return;
   try{await call({op:'verifypw',pw:r.pw});unlockUntil=Date.now()+10*60e3;UNLOCK_PW=r.pw;b.click()}
-  catch(x){if(x.code==='bad_op'){unlockUntil=Date.now()+10*60e3;UNLOCK_PW=r.pw;b.click();say('Your Google script is the OLD version, so the new features will not work yet. In Apps Script: Deploy > Manage deployments > pencil > New version > Deploy.');return}
+  catch(x){if(/bad_op/.test(String(x.code||x.message))){unlockUntil=Date.now()+10*60e3;UNLOCK_PW=r.pw;b.click();say('Your Google script is the OLD version, so the new features will not work yet. In Apps Script: Deploy > Manage deployments > pencil > New version > Deploy.');return}
     say(x.code==='locked'?'Too many wrong attempts. Try again after 15 minutes.':x.code==='bad_owner_pw'?'Wrong owner password. Settings stay locked.':'Could not check the password. Check the internet.')}},true);
 $('v-settings').insertAdjacentHTML('afterbegin','<section class="sec"><div class="row"><span class="grow mut">🔒 Settings unlock for 10 minutes.</span><button id="lockbtn">Lock now</button></div></section>');
 $('lockbtn').onclick=()=>{unlockUntil=0;UNLOCK_PW='';view('order');render()};
