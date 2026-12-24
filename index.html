@@ -1816,4 +1816,147 @@ button:active,.btn:active{transform:scale(.98)}
 })();
 </script>
 <!-- /Sona keyboard update -->
+<!-- Sona capital names update (25 Dec 2026): names save in ALL CAPITAL letters.
+     Product, customer, party, company, guest, salesman and location names are
+     uppercased in the saved value itself (not only on screen). Passwords, phone
+     numbers, town/address, scheme/offer, notes and search boxes are untouched.
+     Removing this whole block restores the previous behaviour. -->
+<style id="sona-capital-names">
+#gname,#ename,#cname,#crn,#pname,#szname,#smname,#locname,input[data-sona-capital="1"]{text-transform:uppercase}
+</style>
+<script id="sona-capital-names-script">
+(function(){
+  /* Static name fields by id: guest/shop, product edit, company add/rename,
+     party/customer add, sizes-form product, salesman, location. */
+  var IDS={gname:1,ename:1,cname:1,crn:1,pname:1,szname:1,smname:1,locname:1};
+  /* Dynamic name fields are recognised by their label / aria-label / placeholder:
+     product rows, order-card name, review (Check and save) rows, party/customer
+     edit rows. "Size" is included because the size becomes part of the saved
+     product name (for example "FACE WASH 100 ML"). Report/search filters such
+     as "Customer name" / "Salesman name" are deliberately NOT in this list. */
+  var WORDS={'product name':1,'party name':1,'name':1,'your name / shop name':1,
+             'new company name':1,'company name':1,'size':1};
+  var changed=(typeof WeakSet!=='undefined')?new WeakSet():null;
+  var changedList=[];
+  function markChanged(i){if(changed)changed.add(i);else if(changedList.indexOf(i)<0)changedList.push(i)}
+  function wasChanged(i){return changed?changed.has(i):changedList.indexOf(i)>=0}
+  function clearChanged(i){if(changed)changed.delete(i);else{var k=changedList.indexOf(i);if(k>=0)changedList.splice(k,1)}}
+  function labelText(i){
+    var l=i.closest?i.closest('label'):null;if(!l)return'';
+    var t='';for(var n=0;n<l.childNodes.length;n++){var c=l.childNodes[n];if(c.nodeType===3)t+=c.textContent}
+    return t.trim().toLowerCase();
+  }
+  function isName(i){
+    if(!i||i.tagName!=='INPUT')return false;
+    if(i.id&&IDS[i.id])return true;
+    var type=(i.type||'text').toLowerCase();
+    if(type!=='text')return false; /* never password/tel/date/file/search/etc. */
+    var aria=(i.getAttribute&&i.getAttribute('aria-label')||'').trim().toLowerCase();
+    if(WORDS[aria])return true;
+    var ph=(i.placeholder||'').trim().toLowerCase();
+    if(WORDS[ph])return true;
+    return !!WORDS[labelText(i)];
+  }
+  function upper(i){
+    if(!i||typeof i.value!=='string'||!i.value)return;
+    var up=i.value.toUpperCase();
+    if(up===i.value)return;
+    var s=null,e=null;
+    try{s=i.selectionStart;e=i.selectionEnd}catch(x){}
+    i.value=up;markChanged(i);
+    if(s!==null&&document.activeElement===i){try{i.setSelectionRange(Math.min(s,up.length),Math.min(e,up.length))}catch(x){}}
+  }
+  function tag(i){
+    if(isName(i)&&i.dataset&&!i.dataset.sonaCapital){
+      i.dataset.sonaCapital='1';
+      try{i.setAttribute('autocapitalize','characters')}catch(x){}
+    }
+  }
+  function scan(root){
+    if(!root)return;
+    if(root.tagName==='INPUT')tag(root);
+    if(root.querySelectorAll){var list=root.querySelectorAll('input');for(var n=0;n<list.length;n++)tag(list[n])}
+  }
+  scan(document);
+  if(typeof MutationObserver!=='undefined'&&document.body){
+    new MutationObserver(function(muts){
+      for(var m=0;m<muts.length;m++)for(var n=0;n<muts[m].addedNodes.length;n++)scan(muts[m].addedNodes[n]);
+    }).observe(document.body,{childList:true,subtree:true});
+  }
+  /* While typing: the value itself becomes CAPITAL, caret stays where it was. */
+  document.addEventListener('input',function(e){
+    if(e.isComposing)return;
+    if(isName(e.target))upper(e.target);
+  },true);
+  document.addEventListener('compositionend',function(e){
+    if(isName(e.target))upper(e.target);
+  },true);
+  /* Capture phase runs before the app's own onchange save handlers, so a name
+     saved on change (product rows) is sent in CAPITAL. */
+  document.addEventListener('change',function(e){
+    if(isName(e.target)){upper(e.target);if(e.isTrusted)clearChanged(e.target)}
+  },true);
+  /* Leaving a pre-filled name field (old mixed-case name, PDF/OCR-filled name)
+     uppercases it; if that field saves on change, fire change so the CAPITAL
+     value is actually saved even when nothing was typed. */
+  document.addEventListener('focusout',function(e){
+    var i=e.target;
+    if(!isName(i))return;
+    upper(i);
+    if(wasChanged(i)&&typeof i.onchange==='function'){
+      clearChanged(i);
+      try{i.dispatchEvent(new Event('change',{bubbles:true}))}catch(x){}
+    }
+  },true);
+  /* Any Save/Add button: uppercase every name field first (capture phase, so
+     the app's click handler reads CAPITAL values), including names filled by
+     PDF review or photo reading that were never typed into. */
+  document.addEventListener('click',function(e){
+    var b=e.target&&e.target.closest?e.target.closest('button'):null;
+    if(!b)return;
+    var list=document.querySelectorAll('input');
+    for(var n=0;n<list.length;n++)if(isName(list[n]))upper(list[n]);
+    /* Saving an order: customer, company and product names in the order
+       snapshot also go in CAPITAL. */
+    if(b.id==='save'){
+      try{
+        if(typeof cart!=='undefined'&&cart&&cart.lines){
+          for(var k in cart.lines){var l=cart.lines[k];
+            if(l.name)l.name=String(l.name).toUpperCase();
+            if(l.company)l.company=String(l.company).toUpperCase();}
+        }
+        if(typeof parties!=='undefined'&&typeof cart!=='undefined'&&cart){
+          for(var p=0;p<parties.length;p++)
+            if(parties[p].id===cart.party&&parties[p].name)
+              parties[p].name=String(parties[p].name).toUpperCase();
+        }
+      }catch(x){}
+    }
+  },true);
+  /* Names that reach a save function without an input field (product name read
+     from a PDF page, salesman re-saved from the list) are uppercased there. */
+  if(typeof addProduct==='function'){
+    var origAdd=addProduct;
+    addProduct=function(at,canvas,info,seq){
+      if(info&&info.name)info=Object.assign({},info,{name:String(info.name).trim().toUpperCase()});
+      return origAdd(at,canvas,info,seq);
+    };
+  }
+  if(typeof saveProduct==='function'){
+    var origSave=saveProduct;
+    saveProduct=function(c,old,change){
+      if(change&&change.name)change=Object.assign({},change,{name:String(change.name).trim().toUpperCase()});
+      return origSave(c,old,change);
+    };
+  }
+  if(typeof saveSm==='function'){
+    var origSm=saveSm;
+    saveSm=function(s){
+      if(s&&s.name)s=Object.assign({},s,{name:String(s.name).trim().toUpperCase()});
+      return origSm(s);
+    };
+  }
+})();
+</script>
+<!-- /Sona capital names update -->
 </body></html>
