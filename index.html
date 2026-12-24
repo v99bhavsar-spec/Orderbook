@@ -336,7 +336,7 @@ const company=id=>companies.find(c=>c.id===id);
 function calc(l){const pcs=num(l.qty)*(num(l.set)||1),gross=pcs*num(l.rate),p=Math.min(100,num(l.pct)),off=gross*p/100;return{pcs,gross,p,off,net:gross-off}}
 const chosen=()=>Object.values(cart.lines).filter(l=>num(l.qty)>0);
 const total=ls=>ls.reduce((t,l)=>{const c=calc(l);t.sets+=num(l.qty);t.pcs+=c.pcs;t.net+=c.net;return t},{sets:0,pcs:0,net:0});
-const lineFor=p=>cart.lines[p.id]?Object.assign(cart.lines[p.id],{name:p.name||'',photo:p.photo||''}):{pid:p.id,cid,company:company(cid)?.name||'',name:p.name||'',mrp:p.mrp||'',rate:p.rate||'',set:p.set||'',scheme:p.scheme||'',pct:String(p.off??'')!==''?'':company(cid)?.pct||'',photo:p.photo||'',qty:0};
+const lineFor=p=>cart.lines[p.id]?Object.assign(cart.lines[p.id],{name:p.name||'',photo:p.photo||''}):{pid:p.id,cid,company:company(cid)?.name||'',name:p.name||'',mrp:p.mrp||'',rate:String(PRATES[p.id]??p.rate??''),base:p.rate||'',set:p.set||'',scheme:p.scheme||'',pct:String(p.off??'')!==''?'':company(cid)?.pct||'',photo:p.photo||'',qty:0};
 function totals(){const ls=chosen(),t=total(ls);$('counts').textContent=`${ls.length} products · ${t.sets} sets · ${t.pcs} pcs`;$('net').textContent=rs(t.net);
   $('cartbox').hidden=!ls.length;
   $('cartlist').replaceChildren(...ls.map(l=>el('div',{className:'line'},el('span',{},`${l.company} · ${l.name||'Product'} · ${l.qty} set · ${rs(calc(l).net)}`),el('button',{textContent:'Remove',onclick:()=>{delete cart.lines[l.pid];keep();$('olist').replaceChildren();render()}}))))}
@@ -350,11 +350,11 @@ function orderCard(p){let cur=p;const img=el('img',{alt:'',loading:'lazy',decodi
   const ni=el('input',{placeholder:'Product name',ariaLabel:'Product name',onchange:()=>write(db.doc(`companies/${cid}/products/${cur.id}`).update({name:ni.value.trim()}))});
   const n=el('div',{className:'item'},img,ph,el('div',{className:'info'},el('div',{},name,ni,mrp),el('button',{className:'small',textContent:'✎ Edit',onclick:()=>openEdit(cur)}),amt),
     el('div',{className:'ctl'},ri,el('div',{className:'qty'},el('button',{textContent:'−',ariaLabel:'Less',onclick:step(-1)}),q,el('button',{textContent:'+',ariaLabel:'More',onclick:step(1)}))),el('details',{},more,sw,pw));
-  n.upd=r=>{cur=r;const l=lineFor(r);if(r.photo&&img.getAttribute('src')!==r.photo)img.src=r.photo;img.hidden=!r.photo;ph.hidden=!!r.photo;name.textContent=r.name||'';name.hidden=!r.name;ni.hidden=!!r.name;put(ni,r.name);mrp.textContent=`MRP ${r.mrp?'₹'+r.mrp:'-'} · set ${num(r.set)||1} pc`;put(f.rate,l.rate);put(f.scheme,l.scheme);put(f.pct,l.pct);put(q,l.qty||'');paint()};
+  n.upd=r=>{cur=r;const l=lineFor(r);if(r.photo&&img.getAttribute('src')!==r.photo)img.src=r.photo;img.hidden=!r.photo;ph.hidden=!!r.photo;name.textContent=r.name||'';name.hidden=!r.name;ni.hidden=!!r.name;put(ni,r.name);mrp.textContent=`MRP ${r.mrp?'₹'+r.mrp:'-'} · set ${num(r.set)||1} pc${PRATES[r.id]!=null?` · this party's rate (list ₹${r.rate||'-'})`:''}`;put(f.rate,l.rate);put(f.scheme,l.scheme);put(f.pct,l.pct);put(q,l.qty||'');paint()};
   return n}
 $('zoom').querySelector('img').onclick=()=>$('zoom').classList.toggle('big');
 $('zoom').querySelector('button').onclick=()=>$('zoom').hidden=true;
-$('oparty').onchange=()=>{cart.party=$('oparty').value;keep()};
+$('oparty').onchange=()=>{cart.party=$('oparty').value;keep();render()};
 $('ocompany').onchange=()=>pick($('ocompany').value);
 $('osearch').oninput=()=>render();
 $('clear').replaceWith(twoTap('Clear',()=>{cart={party:window.CUSTOMER?'me':'',lines:{}};keep();$('olist').replaceChildren();render()}));
@@ -577,13 +577,39 @@ function historyCard(o){const head=el('strong'),btns=el('div',{className:'row'})
     btns.replaceChildren(wa(r,r.lines,'WhatsApp full order',r.phone),...(names.length>1?names.map(c=>wa(r,r.lines.filter(l=>l.company===c),'WhatsApp '+c)):[]),...(downloads?[el('button',{textContent:'Save PDF',onclick:()=>savePdf(r)})]:[]),twoTap('Delete',()=>write(db.doc('orders/'+r.id).delete())))};
   return n}
 
-function render(){const cs=[...companies].sort((a,b)=>a.name.localeCompare(b.name)),ps=[...parties].sort((a,b)=>a.name.localeCompare(b.name));
+/* ---------- the rate a party got last time is remembered for that party only (the list rate is never changed) ---------- */
+let PRATES={},PRKEY='',PRSEQ=0;
+async function loadPartyRates(){const pid=cart.party,seq=++PRSEQ,old=PRATES;let rates={};
+  try{const j=await call({op:'partyrates',pid});rates=j.rates||{}}catch(e){rates={}}
+  if(seq!==PRSEQ||cart.party!==pid)return;PRATES=rates;
+  for(const l of Object.values(cart.lines)){const was=String(old[l.pid]??l.base??'');if(String(l.rate??'')===was)l.rate=String(rates[l.pid]??l.base??'')}   // lines you did not edit follow the new party
+  keep();render()}
+function ensureRates(){if(!db||cart.party===PRKEY)return;PRKEY=cart.party;if(!cart.party||cart.party==='me'||ROLE==='customer'){PRATES={};return}loadPartyRates()}
+/* ---------- several sizes of one product shown as one card (each size is still its own saved product) ---------- */
+function groupRows(list){const rows=[],by=new Map();
+  for(const p of list){if(p.grp){let g=by.get(p.grp);if(!g){g={id:'g:'+p.grp,grp:p.grp,members:[],photo:p.photo||'',base:p.base||p.name||''};by.set(p.grp,g);rows.push(g)}g.members.push(p);if(!g.photo&&p.photo)g.photo=p.photo;if(!g.base&&p.base)g.base=p.base}else rows.push(p)}
+  return rows.map(r=>r.members&&r.members.length<2?r.members[0]:r)}
+function orderGroup(r0){const img=el('img',{alt:'',loading:'lazy',decoding:'async'}),ph=el('div',{className:'ph'},'No photo'),title=el('strong'),sub=el('span',{className:'mut'}),box=el('div',{className:'sizes'});
+  img.onclick=()=>{$('zoom').querySelector('img').src=img.src;$('zoom').className='';$('zoom').hidden=false};
+  const n=el('div',{className:'item grp'},img,ph,el('div',{className:'gh'},title,sub),box);
+  n.upd=r=>{if(r.photo&&img.getAttribute('src')!==r.photo)img.src=r.photo;img.hidden=!r.photo;ph.hidden=!!r.photo;title.textContent=r.base||'';sub.textContent=`${r.members.length} sizes`;sync(box,r.members,orderCard)};
+  return n}
+function adminGroup(r0){const img=el('img',{alt:'Product'}),ph=el('div',{className:'ph'},'No photo'),title=el('strong'),sub=el('span',{className:'mut'}),box=el('div',{className:'sizes'});let cur=r0;
+  const file=el('input',{type:'file',accept:'image/*',hidden:true,onchange:async()=>{const f=file.files[0];file.value='';if(!f)return;const at=cid,ms=[...cur.members],old=assetId(cur.photo);
+    try{const b=await createImageBitmap(f),url=await upload(thumb(b,0,0,b.width,b.height));let ok=true;
+      for(const m of ms)if(!await write(db.doc(`companies/${at}/products/${m.id}`).update({photo:url}))){ok=false;break}else cartApply(m.id,{photo:url});
+      if(ok){if(old&&assets)assets.delete(old).catch(()=>{});toast('Photo saved for all sizes',url)}}catch(e){say('A photo could not be read. Try a JPG or PNG.')}}});
+  img.onclick=ph.onclick=()=>file.click();
+  const n=el('div',{className:'item grp'},el('div',{className:'top'},img,ph,file,el('div',{},title,sub,el('button',{textContent:'Change photo (all sizes)',onclick:()=>file.click()}))),box);
+  n.upd=r=>{cur=r;if(r.photo&&img.getAttribute('src')!==r.photo)img.src=r.photo;img.hidden=!r.photo;ph.hidden=!!r.photo;title.textContent=r.base||'';sub.textContent=`${r.members.length} sizes`;sync(box,r.members,adminCard)};
+  return n}
+function render(){ensureRates();const cs=[...companies].sort((a,b)=>a.name.localeCompare(b.name)),ps=[...parties].sort((a,b)=>a.name.localeCompare(b.name));
   options($('oparty'),ps,ps.length?'Choose party':'Add a party in the Parties tab',cart.party,p=>p.town?`${p.name}, ${p.town}`:p.name);
   for(const id of ['ocompany','ccompany'])options($(id),cs,cs.length?`Choose company (${cs.length})`:'Add a company in the Companies tab',cid,c=>c.name);
   $('cbox').hidden=!company(cid);if(company(cid))put($('cpct'),company(cid).pct),put($('crn'),company(cid).name);
   const wait=cid&&!loaded.products;
-  if(!$('v-order').hidden)sync($('olist'),products.filter(p=>match('osearch',p.name||'',p.mrp||'')),orderCard);
-  if(!$('v-companies').hidden)sync($('clist'),products.filter(p=>match('csearch',p.name||'',p.mrp||'')),adminCard);
+  if(!$('v-order').hidden)sync($('olist'),groupRows(products.filter(p=>match('osearch',p.name||'',p.mrp||''))),r=>r.members?orderGroup(r):orderCard(r));
+  if(!$('v-companies').hidden)sync($('clist'),groupRows(products.filter(p=>match('csearch',p.name||'',p.mrp||''))),r=>r.members?adminGroup(r):adminCard(r));
   $('oempty').textContent=!cid?'Choose a company to see its products.':wait?'Loading products…':products.length?'':'No products yet. Add them in the Companies tab.';
   $('cempty').textContent=wait?'Loading products…':products.length?`${products.length} products`:'No products yet. Choose the company PDF above.';
   const pf=ps.filter(p=>match('psearch',p.name,p.town||'',p.phone||''));sync($('plist'),pf,partyCard);$('pempty').textContent=pf.length?'':loaded.parties?'No parties found.':'Loading…';
@@ -1038,6 +1064,157 @@ $('nav').addEventListener('click',async e=>{const b=e.target.closest&&e.target.c
 $('v-settings').insertAdjacentHTML('afterbegin','<section class="sec"><div class="row"><span class="grow mut">🔒 Settings unlock for 10 minutes.</span><button id="lockbtn">Lock now</button></div></section>');
 $('lockbtn').onclick=()=>{unlockUntil=0;UNLOCK_PW='';view('order');render()};
 $('obtn').onclick=async()=>{try{const j=await call({op:'ownerkey',pw:UNLOCK_PW});const u=location.origin+location.pathname+'?o='+j.key;$('olink').value=u;$('olink').hidden=false;$('ocopy').hidden=false;$('omsg').textContent='Copy this link and keep it only in your own phone.'}catch(e){$('omsg').textContent='Only the owner can see this. Lock and unlock Settings again, then retry.'}};
+
+</script>
+<script>
+/* ---------- read a product pack photo: pick MRP, size (ml / g) and a name from OCR text ---------- */
+const LABEL_UNITS={ml:'ml',mi:'ml',m1:'ml',l:'L',ltr:'L',litre:'L',liter:'L',g:'g',gm:'g',gms:'g',gram:'g',grams:'g',kg:'kg',oz:'oz'};
+const labelNum=s=>{s=String(s||'').trim();if(/,\d{3}(?!\d)/.test(s))s=s.replace(/,/g,'');else s=s.replace(',','.');const n=parseFloat(s);return isFinite(n)?n:0};
+const labelFmt=n=>String(Math.round(n*100)/100);
+function labelSizes(text){
+  const out=[],seen=new Set(),re=/(^|[^\da-z.,])(\d{1,4}(?:[.,]\d{1,2})?)\s?(ml|m[l1i]|ltr|litre|liter|l|gms?|grams?|g|kg|oz)(?![a-z])/gi;let m;
+  while((m=re.exec(text))){const v=labelNum(m[2]),u=LABEL_UNITS[m[3].toLowerCase()]||'';if(!u||!v)continue;
+    if(u==='ml'&&(v<5||v>5000))continue;if(u==='g'&&(v<2||v>5000))continue;if(u==='L'&&v>10)continue;if(u==='kg'&&v>25)continue;if(u==='oz'&&v>200)continue;
+    const label=`${labelFmt(v)} ${u}`;if(!seen.has(label)){seen.add(label);out.push({size:label,at:m.index+m[1].length,v,u})}}
+  return out}
+function labelPrices(text){
+  const out=[],re=/(^|[^a-z])(?:m\s?\.?\s?r\s?\.?\s?p|maximum\s+retail\s+price)[^\d\n]{0,18}?(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d{1,6}(?:[.,]\d{1,2})?)/gi;let m;
+  while((m=re.exec(text))){const v=labelNum(m[2]);if(v>0)out.push({mrp:labelFmt(v),at:m.index+m[1].length,labelled:true})}
+  if(!out.length){const r2=/(?:₹|rs\.?|inr)\s?[^\d\n]{0,3}(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d{1,6}(?:[.,]\d{1,2})?)/gi;while((m=r2.exec(text))){const v=labelNum(m[1]);if(v>0)out.push({mrp:labelFmt(v),at:m.index,labelled:false})}}
+  return out}
+const NAME_SKIP=/m\.?r\.?p|net\s|qty|quantity|vol|\bwt\b|weight|batch|mfg|mfd|exp|use\s|directions|ingredient|manufactur|marketed|mktd|www|\.com|customer|care|made in|best before|incl|taxes|price|rate|₹|\brs\b|\bml\b|\bgm?\b|\bpcs?\b|barcode|fssai|lic\b|address|phone|mobile|email|dermatolog|cruelty|paraben/i;
+function labelName(lines){
+  const cand=[];
+  lines.forEach((l,i)=>{const t=String(l.text||'').replace(/[^A-Za-z0-9&'.\- ]/g,' ').replace(/\s+/g,' ').trim();
+    const letters=(t.match(/[A-Za-z]/g)||[]).length;if(t.length<4||t.length>45||letters<t.replace(/ /g,'').length*.75||NAME_SKIP.test(t))return;
+    if(/^[A-Za-z]{1,3}$/.test(t)||(l.conf!=null&&l.conf<45))return;cand.push({i,t,h:l.h>0?l.h:0})});
+  if(!cand.length)return'';
+  let best=cand[0],bs=-1;cand.forEach((c,k)=>{const sc=c.h>0?c.h*Math.min(c.t.length,18):1000-c.i;if(sc>bs){bs=sc;best=c}});
+  let parts=[best];
+  if(best.h>0){let k=cand.indexOf(best);
+    for(let j=k-1;j>=0&&cand[j].i===cand[j+1].i-1&&Math.abs(cand[j].h-best.h)<=best.h*.3;j--)parts.unshift(cand[j]);
+    for(let j=k+1;j<cand.length&&cand[j].i===cand[j-1].i+1&&Math.abs(cand[j].h-best.h)<=best.h*.3;j++)parts.push(cand[j])}
+  let t=parts.map(c=>c.t).join(' ');if(t===t.toUpperCase())t=t.toLowerCase().replace(/\b[a-z]/g,c=>c.toUpperCase());return t}
+/* text = whole OCR text, lines = [{text,h,conf}] (optional) -> {rows:[{size,mrp}], name} */
+function parseLabel(text,lines){
+  text=String(text||'').replace(/[|_]/g,' ');
+  const sizes=labelSizes(text).sort((a,b)=>a.u===b.u?a.v-b.v:a.at-b.at),prices=labelPrices(text);let rows=[];
+  if(sizes.length&&sizes.length===prices.length){const ps=[...prices].sort((a,b)=>a.at-b.at),ss=[...sizes].sort((a,b)=>a.at-b.at);
+    const asc=ss.every((s,i)=>!i||ss[i-1].u!==s.u||ss[i-1].v<=s.v);rows=ss.map((s,i)=>({size:s.size,mrp:ps[i].mrp}));if(!asc)rows=rows.sort((a,b)=>parseFloat(a.size)-parseFloat(b.size))}
+  else if(sizes.length===1)rows=[{size:sizes[0].size,mrp:prices[0]?.mrp||''}];
+  else if(sizes.length>1)rows=sizes.map((s,i)=>({size:s.size,mrp:prices.length===1&&i===0?prices[0].mrp:''}));
+  else if(prices.length)rows=[{size:'',mrp:prices[0].mrp}];
+  return{rows,name:labelName(lines&&lines.length?lines:String(text).split('\n').map(t=>({text:t})))}}
+if(typeof module!=='undefined')module.exports={parseLabel,labelSizes,labelPrices,labelName};
+
+/* ===================== v3: one product with several sizes + reading MRP / size from a photo ===================== */
+document.head.append(el('style',{textContent:`
+#olist .item.grp{padding:8px;gap:8px;align-content:start}
+#olist .item.grp .gh{display:flex;gap:8px;align-items:baseline}#olist .item.grp .gh strong{font-size:16px;flex:1;min-width:0}
+.item.grp .sizes{display:grid;gap:8px}
+#olist .item.grp .sizes .item{background:var(--bg)}
+#olist .item.grp .sizes .item>img,#olist .item.grp .sizes .item>.ph{display:none}
+#clist .item.grp .sizes .item{background:var(--bg)}
+#clist .item.grp .sizes .item>button:first-child,#clist .item.grp .sizes .top img,#clist .item.grp .sizes .top .ph{display:none}
+.szrow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;border:1px solid var(--line);border-radius:8px;padding:8px}
+.szrow label{font-size:12px;color:var(--mut)}.szrow .szact{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap}
+#szprev{width:100%;max-height:220px;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:8px}
+#szbox .hl{outline:2px solid var(--hi);outline-offset:1px}`}));
+
+$('blank').insertAdjacentHTML('afterend',`
+<section id="szbox">
+  <button class="fill" id="szopen">+ Add product with sizes (50 / 100 / 500 ml)</button>
+  <div id="szform" class="sec" hidden>
+    <p class="mut">One photo, one name. Add each size with its own MRP. Rate you can type now or fill later.</p>
+    <label class="btn" style="font-size:15px;color:var(--acc)">📷 Choose product photo (camera or gallery)<input id="szphoto" type="file" accept="image/*" hidden></label>
+    <img id="szprev" alt="Product photo" hidden>
+    <button id="szread" hidden>🔍 Read name, MRP and size from the photo</button>
+    <label>Product name<input id="szname" placeholder="e.g. Strawberry Face Wash"></label>
+    <div id="szrows" class="sec"></div>
+    <button id="szadd">+ Add another size</button>
+    <p class="mut" id="szmsg" role="status"></p>
+    <div class="row"><button class="fill grow" id="szsave">Save product</button><button id="szcancel">Cancel</button></div>
+  </div>
+</section>`);
+
+(function(){
+  const TESS=window.TESS||{script:'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js'};
+  const rowsBox=$('szrows'),msg=t=>{$('szmsg').textContent=t||''};
+  let photo=null,src=null,busy=false,worker=null;
+  const szId=()=>Array.from(crypto.getRandomValues(new Uint8Array(20)),b=>'abcdefghijklmnopqrstuvwxyz0123456789'[b%36]).join('');
+  const MAXROWS=6;
+
+  /* ---- rows ---- */
+  function addRow(v={}){if(rowsBox.children.length>=MAXROWS){msg('Up to 6 sizes in one product.');return null}
+    const mk=(lab,ph,mode,val)=>{const i=el('input',{placeholder:ph,inputMode:mode,value:val||'',ariaLabel:lab});return[el('label',{},lab,i),i]};
+    const[sl,si]=mk('Size','100 ml','text',v.size),[ml,mi]=mk('MRP ₹','199','decimal',v.mrp),[rl,ri]=mk('Rate ₹ (optional)','','decimal',v.rate);
+    const pick=el('input',{type:'file',accept:'image/*',hidden:true});
+    const row=el('div',{className:'szrow'},sl,ml,rl,el('div',{className:'szact'},el('button',{textContent:'📷 Read this size from another photo',onclick:()=>pick.click()}),el('button',{textContent:'Remove',onclick:()=>{row.remove();if(!rowsBox.children.length)addRow()}}),pick));
+    row.f={size:si,mrp:mi,rate:ri};
+    pick.onchange=async()=>{const f=pick.files[0];pick.value='';if(!f)return;try{const b=await createImageBitmap(f);if(!photo)setPhoto(b);await readPhoto(b,row)}catch(e){msg('That photo could not be opened. Try a JPG or PNG.')}};
+    rowsBox.append(row);return row}
+  const rowList=()=>[...rowsBox.children];
+  const normSize=s=>String(s||'').toLowerCase().replace(/\s+/g,'');
+  function resetForm(){photo=null;src=null;$('szprev').hidden=true;$('szprev').removeAttribute('src');$('szread').hidden=true;$('szname').value='';rowsBox.replaceChildren();addRow();addRow();msg('')}
+
+  /* ---- photo ---- */
+  function setPhoto(b){src=b;photo=thumb(b,0,0,b.width,b.height,1000);$('szprev').src=photo.toDataURL('image/jpeg',.7);$('szprev').hidden=false;$('szread').hidden=false}
+  $('szphoto').onchange=async()=>{const f=$('szphoto').files[0];$('szphoto').value='';if(!f)return;
+    try{const b=await createImageBitmap(f);setPhoto(b);await readPhoto(b,null)}catch(e){msg('That photo could not be opened. Try a JPG or PNG.')}};
+  $('szread').onclick=()=>{if(src)readPhoto(src,null)};
+
+  /* ---- reading text from the photo (free OCR in the phone, no cost) ---- */
+  const loadTess=()=>window.Tesseract?Promise.resolve(window.Tesseract):new Promise((ok,bad)=>{const s=el('script',{src:TESS.script,onload:()=>ok(window.Tesseract),onerror:()=>bad(new Error('load'))});document.head.append(s)});
+  function prep(b){const long=Math.max(b.width,b.height),k=long<1400?1400/long:Math.min(1,2200/long),c=el('canvas',{width:Math.round(b.width*k),height:Math.round(b.height*k)}),g=c.getContext('2d');
+    g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(b,0,0,c.width,c.height);
+    const d=g.getImageData(0,0,c.width,c.height),p=d.data;let lo=255,hi=0;
+    for(let i=0;i<p.length;i+=4){const y=(p[i]*.3+p[i+1]*.59+p[i+2]*.11)|0;p[i]=p[i+1]=p[i+2]=y;if(y<lo)lo=y;if(y>hi)hi=y}
+    const sc=hi>lo+20?255/(hi-lo):1;for(let i=0;i<p.length;i+=4){const y=Math.max(0,Math.min(255,((p[i]-lo)*sc)|0));p[i]=p[i+1]=p[i+2]=y}
+    g.putImageData(d,0,0);return c}
+  async function getWorker(){if(worker)return worker;const T=await loadTess(),o={logger:m=>{if(m&&m.status&&busy)msg(m.status.charAt(0).toUpperCase()+m.status.slice(1)+(m.progress>0&&m.progress<1?` ${Math.round(m.progress*100)}%`:'')+'…')}};
+    if(TESS.worker)o.workerPath=TESS.worker;if(TESS.core)o.corePath=TESS.core;if(TESS.lang){o.langPath=TESS.lang;o.gzip=true}
+    worker=await T.createWorker('eng',1,o);return worker}
+  function linesOf(data){const out=[];const add=l=>{const t=String(l.text||'').trim();if(!t)return;const bb=l.bbox||{};out.push({text:t,h:(bb.y1-bb.y0)||0,conf:l.confidence})};
+    if(Array.isArray(data.blocks))for(const b of data.blocks)for(const p of b.paragraphs||[])for(const l of p.lines||[])add(l);else for(const l of data.lines||[])add(l);return out}
+  async function readPhoto(b,target){if(busy)return;busy=true;msg('Reading the photo… the first time it downloads about 10 MB, so keep the internet on.');
+    try{const w=await getWorker(),{data}=await w.recognize(prep(b)),res=parseLabel(data.text,linesOf(data));fillFrom(res,target)}
+    catch(e){worker=null;msg('The photo could not be read here. Check the internet and try again, or type the size and MRP.')}
+    busy=false}
+  function fillFrom(res,target){
+    const set=(i,v)=>{if(v&&!i.value.trim()){i.value=v;i.classList.add('hl');setTimeout(()=>i.classList.remove('hl'),2500);return true}return false};
+    if(target){const r=res.rows[0];if(!r||(!r.size&&!r.mrp))return msg('No size or MRP found in that photo. Type them in.');
+      const a=r.size&&(target.f.size.value.trim()?false:set(target.f.size,r.size)),b=r.mrp&&(target.f.mrp.value.trim()?false:set(target.f.mrp,r.mrp));
+      return msg(`Read ${[r.size,r.mrp&&'MRP ₹'+r.mrp].filter(Boolean).join(', ')}. Please check it.`)}
+    if(res.name&&set($('szname'),res.name)){}
+    let n=0;
+    for(const r of res.rows){let row=rowList().find(x=>r.size&&normSize(x.f.size.value)===normSize(r.size))||rowList().find(x=>!x.f.size.value.trim()&&!x.f.mrp.value.trim())||addRow();if(!row)break;
+      if(r.size)set(row.f.size,r.size);if(r.mrp)set(row.f.mrp,r.mrp);n++}
+    const found=res.rows.map(r=>[r.size,r.mrp&&'MRP ₹'+r.mrp].filter(Boolean).join(' ')).filter(Boolean);
+    msg(found.length||res.name?`Read from photo: ${[res.name&&`name "${res.name}"`,...found].filter(Boolean).join(' · ')}. Please check every value before saving.`:'Nothing could be read from this photo. Type the name, size and MRP.')}
+
+  /* ---- save: one saved product per size, all sharing the photo and a group id ---- */
+  $('szopen').onclick=()=>{if(!cid)return say('Choose the company first.');if($('szform').hidden){resetForm();$('szform').hidden=false;$('szopen').hidden=true}};
+  $('szcancel').onclick=()=>{$('szform').hidden=true;$('szopen').hidden=false;resetForm()};
+  $('szadd').onclick=()=>addRow();
+  $('szsave').onclick=async()=>{if(busy)return;const at=cid,base=$('szname').value.trim().replace(/\s+/g,' ');
+    if(!at||!db)return msg('Not connected, or no company chosen.');if(!base)return msg('Type the product name.');
+    const rows=rowList().map(r=>({size:r.f.size.value.trim().replace(/\s+/g,' '),mrp:r.f.mrp.value.trim(),rate:r.f.rate.value.trim()})).filter(r=>r.size||r.mrp||r.rate);
+    if(!rows.length)return msg('Add at least one size with its MRP.');
+    const amt=r=>{const m=/^([\d.]+)\s*(ml|g|l|kg|oz)/i.exec(r.size.replace(',','.'));return m?parseFloat(m[1])*({ml:1,g:1,l:1000,kg:1000,oz:30}[m[2].toLowerCase()]):NaN};
+    if(rows.length>1&&rows.every(r=>isFinite(amt(r))))rows.sort((a,b)=>amt(a)-amt(b));
+    if(rows.length>1&&rows.some(r=>!r.size))return msg('When there are several sizes, every row needs its size (for example 100 ml).');
+    if(new Set(rows.map(r=>normSize(r.size))).size!==rows.length)return msg('Two rows have the same size.');
+    const bad=rows.find(r=>[r.mrp,r.rate].some(v=>v&&!/^\d+(\.\d{1,2})?$/.test(v)));if(bad)return msg('MRP and rate must be numbers, for example 199 or 199.50.');
+    $('szsave').disabled=true;msg('Saving…');let done=0;
+    try{const url=photo?await upload(photo):'',grp=rows.length>1?szId():'',t=Date.now();
+      for(const [i,r] of rows.entries()){const doc={name:`${base} ${r.size}`.trim(),base,size:r.size,mrp:r.mrp,rate:r.rate,set:'',scheme:'',photo:url,at:t+i};if(grp)doc.grp=grp;
+        if(!await write(db.collection(`companies/${at}/products`).doc().set(doc)))break;done++}}
+    catch(e){}
+    $('szsave').disabled=false;
+    if(done===rows.length){toast(`${base}: ${done} size${done>1?'s':''} saved`,photo?photo.toDataURL('image/jpeg',.5):'');$('szform').hidden=true;$('szopen').hidden=false;resetForm();render()}
+    else msg(`${done} of ${rows.length} sizes saved. Saving stopped, so check the list below before trying again.`)};
+  resetForm();
+})();
 
 </script>
 
