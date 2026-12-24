@@ -1555,4 +1555,265 @@ button:active,.btn:active{transform:scale(.98)}
 })();
 </script>
 
+<!-- Sona keyboard update (25 Dec 2026): keyboard-first product filling on PC.
+     Only adds Enter/Arrow navigation, photo-upload keyboard access, focus highlight
+     and mouse-wheel scroll chaining. No backend/data/Drive code is changed.
+     Remove this whole block (style + script) to undo. -->
+<style id="sona-keyboard-update">
+  /* Clear visible focus so Vishal can see where he is while filling products */
+  #edit :focus, #review :focus, #szform :focus, #v-companies :focus{
+    outline:3px solid var(--hi,#ea7a12)!important;
+    outline-offset:2px;
+    box-shadow:0 0 0 5px rgba(234,122,18,.25);
+  }
+  label.btn.kb-photo{cursor:pointer}
+  label.btn.kb-photo:focus{outline:3px solid var(--hi,#ea7a12)!important;outline-offset:2px}
+  /* Keep the focused field clear of sticky headers when auto-scrolled */
+  #edit input,#edit button,#edit label.btn,
+  #review input,#review button,
+  #szform input,#szform button,#szform label.btn,
+  #v-companies input,#v-companies button,#v-companies label.btn{scroll-margin-top:90px;scroll-margin-bottom:90px}
+  /* Wheel: nested columns may chain to the page when they reach their end;
+     the full-screen edit overlay keeps its own scrolling. */
+  #v-companies .colA,#v-companies .colB{overscroll-behavior:auto}
+  #edit{overscroll-behavior:contain}
+</style>
+<script id="sona-keyboard-update-script">
+(function(){
+  'use strict';
+  var $=function(id){return document.getElementById(id)};
+  var pointerFine=function(){return !!(window.matchMedia&&window.matchMedia('(pointer:fine)').matches)};
+  var kbMode=false; /* true after keyboard use, false after mouse/touch */
+  document.addEventListener('keydown',function(){kbMode=true},true);
+  document.addEventListener('mousedown',function(){kbMode=false},true);
+  document.addEventListener('touchstart',function(){kbMode=false},{capture:true,passive:true});
+
+  function visible(el){
+    if(!el||el.disabled)return false;
+    if(!el.getClientRects||!el.getClientRects().length)return false;
+    var cs=window.getComputedStyle(el);
+    return cs.display!=='none'&&cs.visibility!=='hidden';
+  }
+  function focusEl(el){
+    if(!visible(el))return false;
+    try{el.focus({preventScroll:true})}catch(e){el.focus()}
+    try{el.scrollIntoView({behavior:'smooth',block:'center',inline:'nearest'})}catch(e){el.scrollIntoView()}
+    if(el.tagName==='INPUT'){
+      var mode=(el.getAttribute('inputmode')||'').toLowerCase();
+      setTimeout(function(){
+        try{
+          if(mode==='decimal'||mode==='numeric'||el.type==='number'){el.select()}
+          else if(el.setSelectionRange&&/^(text|search|tel|url|password|)$/.test(el.type||'')){
+            var n=(el.value||'').length;el.setSelectionRange(n,n);
+          }
+        }catch(e){}
+      },30);
+    }
+    return true;
+  }
+  function labelOf(input){return input?input.closest('label'):null}
+  function list(sel,root){return Array.prototype.slice.call((root||document).querySelectorAll(sel)).filter(visible)}
+
+  /* Make photo-upload labels reachable by keyboard (Tab / arrows), Enter/Space opens picker */
+  ['efile','cphoto','szphoto'].forEach(function(id){
+    var input=$(id),lab=labelOf(input);
+    if(!lab)return;
+    lab.classList.add('kb-photo');
+    if(!lab.hasAttribute('tabindex'))lab.setAttribute('tabindex','0');
+    if(!lab.hasAttribute('role'))lab.setAttribute('role','button');
+  });
+
+  /* Ordered keyboard sequence for the area the user is currently in.
+     Delete / Cancel / Stop type buttons are deliberately NOT in the Enter
+     sequence (they still work with mouse or Tab), so Enter can never hit them. */
+  function sequenceFor(t){
+    if(!t||!t.closest)return null;
+    if(t.closest('#edit')){
+      return [$('efile')&&labelOf($('efile')),$('ename'),$('emrp'),$('eoff'),$('erate'),
+              $('eset'),$('escheme'),$('esave')].filter(visible);
+    }
+    if(t.closest('#szform')){
+      var seq=[$('szphoto')&&labelOf($('szphoto')),$('szread'),$('szname')];
+      seq=seq.concat(list('#szrows input:not([type=file])'));
+      seq.push($('szadd'),$('szsave'));
+      return seq.filter(visible);
+    }
+    if(t.closest('#review')){
+      return list('#rlist input').concat([$('rsave')].filter(visible));
+    }
+    if(t.closest('#clist')){
+      return list('#clist input:not([type=file]):not([type=hidden])');
+    }
+    if(t.id==='boff'||t.id==='bapply'){
+      return [$('boff'),$('bapply')].filter(visible);
+    }
+    if(t.closest('#v-companies .colB')){
+      return [$('csearch')].filter(visible)
+        .concat(list('#clist input:not([type=file]):not([type=hidden])'));
+    }
+    if(t.closest('#v-companies .colA')){
+      return [$('crn'),$('crnsave'),$('cpct'),$('file'),
+              $('cphoto')&&labelOf($('cphoto')),$('blank'),$('szopen')].filter(visible);
+    }
+    if(t.closest('#v-companies')){
+      return [$('cname'),$('cadd'),$('ccompany')].filter(visible);
+    }
+    return null;
+  }
+  function move(t,dir){
+    var seq=sequenceFor(t);
+    if(!seq||!seq.length)return false;
+    var el=t;
+    if(el.tagName==='INPUT'&&el.type==='file'&&labelOf(el)&&seq.indexOf(labelOf(el))>=0)el=labelOf(el);
+    var i=seq.indexOf(el);
+    if(i<0)return false;
+    var next=seq[i+dir];
+    if(next)focusEl(next);
+    return true; /* handled even at the end: stay put instead of submitting */
+  }
+  function isTextLike(el){
+    if(!el||el.tagName!=='INPUT')return false;
+    return /^(text|search|tel|url|email|password|number|date|time|month|week|)$/.test(el.type||'');
+  }
+
+  document.addEventListener('keydown',function(e){
+    if(e.isComposing||e.ctrlKey||e.metaKey||e.altKey)return;
+    var t=e.target;
+    if(!t||!t.closest)return;
+    var key=e.key;
+    /* Photo label: Enter/Space opens the file picker, arrows move on */
+    if(t.classList&&t.classList.contains('kb-photo')){
+      if(key==='Enter'||key===' '){
+        e.preventDefault();e.stopPropagation();
+        var inp=t.querySelector('input[type=file]');
+        if(inp)inp.click();
+      }else if(key==='ArrowDown'){e.preventDefault();move(t,1)}
+      else if(key==='ArrowUp'){e.preventDefault();move(t,-1)}
+      return;
+    }
+    if(key==='Enter'){
+      if(t.tagName==='TEXTAREA'||t.tagName==='SELECT')return; /* native behaviour */
+      if(t.tagName==='BUTTON')return; /* Enter activates the button (e.g. Save) */
+      if(t.tagName==='INPUT'&&t.type==='file')return; /* native picker */
+      if(isTextLike(t)||(t.tagName==='INPUT'&&(t.type==='checkbox'||t.type==='radio'))){
+        if(sequenceFor(t)){e.preventDefault();e.stopPropagation();move(t,e.shiftKey?-1:1)}
+      }
+      return;
+    }
+    if(key==='ArrowDown'||key==='ArrowUp'){
+      var dir=key==='ArrowDown'?1:-1;
+      if(t.tagName==='SELECT'||t.tagName==='TEXTAREA')return; /* native behaviour */
+      if(isTextLike(t)||t.tagName==='BUTTON'){
+        if(sequenceFor(t)){e.preventDefault();e.stopPropagation();move(t,dir)}
+      }
+    }
+  },true);
+
+  /* After choosing a photo, jump straight to the next field (PC only,
+     so the mobile keyboard does not pop up by itself). */
+  function laterFocus(el,ms){setTimeout(function(){if(pointerFine())focusEl(el)},ms||350)}
+  function clistNameInputs(){
+    return list('#clist input:not([type=file])').filter(function(i){
+      var lab=i.closest('label');
+      return lab&&/product name/i.test(lab.textContent||'');
+    });
+  }
+  document.addEventListener('change',function(e){
+    var t=e.target;
+    if(!t||t.tagName!=='INPUT'||t.type!=='file'||!t.files||!t.files.length)return;
+    if(!pointerFine())return;
+    if(t.id==='efile')laterFocus($('ename'),400);
+    else if(t.id==='szphoto')laterFocus($('szname'),600);
+    else if(t.id==='file'){
+      setTimeout(function(){
+        var v=$('viewer');
+        if(v&&!v.hidden){v.scrollIntoView({behavior:'smooth',block:'start'});
+          focusEl(visible($('auto'))?$('auto'):$('next'))}
+      },500);
+    }
+    else if(t.id==='cphoto'){
+      var tries=0,timer=setInterval(function(){
+        tries++;
+        var empties=clistNameInputs().filter(function(i){return !i.value});
+        if(empties.length){clearInterval(timer);focusEl(empties[empties.length-1])}
+        else if(tries>16)clearInterval(timer);
+      },400);
+    }
+    else if(t.closest('#clist')){
+      var card=t.closest('.item');
+      var name=card&&Array.prototype.slice.call(card.querySelectorAll('input:not([type=file])'))
+        .filter(function(i){var l=i.closest('label');return l&&/product name/i.test(l.textContent||'')})[0];
+      if(name)laterFocus(name,400);
+    }
+    else if(t.closest('#szrows')){
+      var row=t.closest('.szrow');
+      var first=row&&row.querySelector('input:not([type=file])');
+      if(first)laterFocus(first,400);
+    }
+  },true);
+
+  /* Buttons pressed from the keyboard land on the next useful field */
+  document.addEventListener('click',function(e){
+    if(e.detail!==0)return; /* mouse/touch click: leave behaviour unchanged */
+    var t=e.target.closest?e.target.closest('button'):null;
+    if(!t)return;
+    if(t.id==='szopen')laterFocus(labelOf($('szphoto')),80);
+    else if(t.id==='szadd'){
+      setTimeout(function(){
+        var rows=document.querySelectorAll('#szrows .szrow');
+        var last=rows[rows.length-1];
+        var first=last&&last.querySelector('input:not([type=file])');
+        if(first)focusEl(first);
+      },80);
+    }
+    else if(t.id==='blank'){
+      var before=clistNameInputs().length,tries=0;
+      var timer=setInterval(function(){
+        tries++;
+        var names=clistNameInputs();
+        if(names.length>before){clearInterval(timer);focusEl(names[names.length-1])}
+        else if(tries>16)clearInterval(timer);
+      },350);
+    }
+  },true);
+
+  /* Opening Edit product from the keyboard puts the cursor in Product name.
+     Shift+Enter from there goes back to the New photo button. */
+  var edit=$('edit');
+  if(edit&&window.MutationObserver){
+    new MutationObserver(function(){
+      if(!edit.hidden&&kbMode&&pointerFine()){
+        setTimeout(function(){focusEl($('ename'))},60);
+      }
+    }).observe(edit,{attributes:true,attributeFilter:['hidden']});
+  }
+
+  /* Mouse wheel: if the nested column under the mouse cannot scroll any
+     further in that direction, scroll the page instead of doing nothing.
+     Inside the full-screen edit overlay / PDF viewer, keep scrolling there. */
+  document.addEventListener('wheel',function(e){
+    if(!e.deltaY)return;
+    var t=e.target;
+    if(!t||!t.closest)return;
+    if(t.closest('#edit')||t.closest('#viewer.full'))return; /* overlay scrolls itself */
+    var node=t,scroller=null;
+    while(node&&node!==document.body){
+      if(node.nodeType===1){
+        var cs=window.getComputedStyle(node);
+        if((cs.overflowY==='auto'||cs.overflowY==='scroll')&&
+           node.scrollHeight>node.clientHeight+1){scroller=node;break}
+      }
+      node=node.parentElement;
+    }
+    if(!scroller)return; /* page scrolls natively */
+    var canDown=scroller.scrollTop+scroller.clientHeight<scroller.scrollHeight-1;
+    var canUp=scroller.scrollTop>0;
+    if((e.deltaY>0&&canDown)||(e.deltaY<0&&canUp))return; /* column scrolls natively */
+    e.preventDefault();
+    var delta=e.deltaY*(e.deltaMode===1?33:e.deltaMode===2?window.innerHeight:1);
+    window.scrollBy(0,delta);
+  },{passive:false});
+})();
+</script>
+<!-- /Sona keyboard update -->
 </body></html>
