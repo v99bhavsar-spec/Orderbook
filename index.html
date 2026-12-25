@@ -3492,4 +3492,444 @@ body.cust #olist .item .info button.small,body.sales #olist .item .info button.s
 })();
 </script>
 <!-- /Sona recycle-bin update -->
+<!-- Sona install-button update (sona-install) -->
+<style id="sona-install-style">
+#sona-install-btn{white-space:nowrap}
+#sona-install-box{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px}
+#sona-install-box[hidden]{display:none}
+#sona-install-card{background:#fff;color:#222;max-width:420px;width:100%;border-radius:14px;padding:18px;box-shadow:0 10px 40px rgba(0,0,0,.35);font-size:16px;line-height:1.5}
+#sona-install-card h2{margin:0 0 8px;font-size:19px}
+#sona-install-card ol{margin:6px 0 10px;padding-left:22px}
+#sona-install-card .sona-install-sub{font-weight:700;margin-top:10px}
+#sona-install-close{width:100%;padding:11px;border:0;border-radius:10px;background:#9a3412;color:#fff;font-size:16px;font-weight:700;cursor:pointer}
+</style>
+<script id="sona-install-script">
+(function(){
+  'use strict';
+  var deferred=null;
+  function standalone(){
+    try{
+      if(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches)return true;
+    }catch(e){}
+    return !!(window.navigator&&window.navigator.standalone);
+  }
+  function platform(){
+    var ua=(window.navigator&&window.navigator.userAgent)||'';
+    if(/iphone|ipad|ipod/i.test(ua))return 'ios';
+    if(/android/i.test(ua))return 'android';
+    return 'other';
+  }
+  var btn=document.createElement('button');
+  btn.type='button';btn.id='sona-install-btn';btn.className='small';
+  btn.textContent='📲 App install karo';
+  var logout=document.getElementById('logout');
+  if(logout&&logout.parentNode)logout.parentNode.insertBefore(btn,logout);
+  else document.body.appendChild(btn);
+  if(standalone())btn.hidden=true;
+
+  var box=document.createElement('div');
+  box.id='sona-install-box';box.hidden=true;
+  var androidSteps='<div class="sona-install-sub">Android (Chrome):</div><ol><li>Upar right side ke teen bindu <b>⋮</b> dabao</li><li><b>Add to Home screen</b> chuno</li><li><b>Add / Install</b> dabao — home screen par <b>SKNX Orderbook</b> icon ban jayega</li></ol>';
+  var iosSteps='<div class="sona-install-sub">iPhone (Safari):</div><ol><li>Neeche <b>Share</b> button (chaukor dabbe se teer) dabao</li><li><b>Add to Home Screen</b> chuno</li><li><b>Add</b> dabao — home screen par <b>SKNX Orderbook</b> icon ban jayega</li></ol>';
+  var p=platform();
+  var steps=(p==='ios'?iosSteps+androidSteps:androidSteps+iosSteps);
+  box.innerHTML='<div id="sona-install-card" role="dialog" aria-label="App install karo"><h2>📲 App install karo</h2>'
+    +'<div>Phone ki home screen par app ka icon laga lo, phir icon dabate hi Orderbook khul jayega — bilkul download kiye app jaisa.</div>'
+    +steps
+    +'<button type="button" id="sona-install-close">Band karo</button></div>';
+  document.body.appendChild(box);
+  function openBox(){box.hidden=false}
+  function closeBox(){box.hidden=true}
+  document.getElementById('sona-install-close').addEventListener('click',closeBox);
+  box.addEventListener('click',function(e){if(e.target===box)closeBox()});
+
+  window.addEventListener('beforeinstallprompt',function(e){
+    e.preventDefault();deferred=e;
+    if(!standalone())btn.hidden=false;
+  });
+  window.addEventListener('appinstalled',function(){deferred=null;btn.hidden=true;closeBox()});
+  btn.addEventListener('click',function(){
+    if(deferred){
+      var d=deferred;deferred=null;
+      try{
+        d.prompt();
+        if(d.userChoice&&d.userChoice.then)d.userChoice.then(function(c){
+          if(c&&c.outcome==='accepted')btn.hidden=true;else openBox();
+        }).catch(openBox);
+      }catch(e){openBox()}
+    }else openBox();
+  });
+  window.__install={standalone:standalone,platform:platform,openBox:openBox,closeBox:closeBox,
+    get deferred(){return deferred}};
+})();
+</script>
+<!-- /Sona install-button update -->
+<!-- Sona offers-ticker update (sona-offer) -->
+<style id="sona-offer-style">
+.sona-offer-strip{height:38px;min-height:38px;background:linear-gradient(90deg,#b91c1c,#ea580c);color:#fff;border-radius:10px;overflow:hidden;display:flex;align-items:center;box-shadow:0 2px 8px rgba(185,28,28,.35)}
+.sona-offer-strip[hidden]{display:none}
+.sona-offer-strip.sona-offer-top{position:absolute;top:0;left:0;right:0;border-radius:0;z-index:5}
+.sona-offer-track{display:inline-flex;white-space:nowrap;will-change:transform;animation-name:sona-offer-scroll;animation-timing-function:linear;animation-iteration-count:infinite}
+.sona-offer-track span{padding-right:12px;font-size:16px;font-weight:800;letter-spacing:.2px;line-height:38px}
+.sona-offer-strip:hover .sona-offer-track,.sona-offer-strip:active .sona-offer-track{animation-play-state:paused}
+@keyframes sona-offer-scroll{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+@media (prefers-reduced-motion:reduce){.sona-offer-track{animation:none}}
+#sona-offer-text{width:100%;box-sizing:border-box}
+</style>
+<script id="sona-offer-script">
+(function(){
+  'use strict';
+  var CACHE_KEY='skn-offer';
+  var current='';
+  var backendOfferOk=false;
+  var taDirty=false;
+  var strips=[];
+  function api(body){
+    if(window.__offerCall)return window.__offerCall(body);
+    return call(body);
+  }
+  function clean(text){
+    return String(text==null?'':text).split(/\r?\n/).map(function(l){return l.trim()}).filter(Boolean).join('\n').slice(0,1000);
+  }
+  function joined(text){
+    var lines=clean(text).split('\n').filter(Boolean);
+    return lines.join(' ★ ');
+  }
+  function makeStrip(top){
+    var strip=document.createElement('div');
+    strip.className='sona-offer-strip'+(top?' sona-offer-top':'');
+    strip.id=top?'sona-offer-strip-'+top:'sona-offer-strip';
+    strip.setAttribute('role','marquee');
+    strip.setAttribute('aria-label','Offers');
+    strip.hidden=true;
+    var track=document.createElement('div');
+    track.className='sona-offer-track';
+    var a=document.createElement('span');a.className='sona-offer-text';
+    var b=document.createElement('span');b.className='sona-offer-text';b.setAttribute('aria-hidden','true');
+    track.appendChild(a);track.appendChild(b);
+    strip.appendChild(track);
+    strips.push({strip:strip,track:track,spans:[a,b]});
+    return strip;
+  }
+  var header=document.querySelector('header');
+  var mainStrip=makeStrip('');
+  if(header&&header.parentNode)header.parentNode.insertBefore(mainStrip,header.nextSibling);
+  else document.body.appendChild(mainStrip);
+  ['gate','login'].forEach(function(id){
+    var host=document.getElementById(id);
+    if(host)host.insertBefore(makeStrip(id),host.firstChild);
+  });
+
+  /* Owner Settings box: ek line me ek offer */
+  var sec=document.createElement('section');
+  sec.className='sec';sec.id='sona-offer-settings';
+  var h=document.createElement('h2');h.textContent='🎉 Offer line (running line)';
+  var hint=document.createElement('p');hint.className='mut';
+  hint.textContent='App khulte hi upar chalti hui line me ye offers dikhenge. Ek line me ek offer likho — alag company ka offer alag line me. Band karne ke liye box khali karke Save karo.';
+  var ta=document.createElement('textarea');
+  ta.id='sona-offer-text';ta.rows=4;
+  ta.placeholder='Jaise:\n🎉 PURE ROOTS: is product par ek par ek FREE\n🎉 JOVEES: 10% extra discount';
+  var btn=document.createElement('button');
+  btn.type='button';btn.className='fill';btn.id='sona-offer-save';btn.textContent='Offer save karo';
+  var msg=document.createElement('p');msg.className='hint';msg.id='sona-offer-msg';
+  sec.appendChild(h);sec.appendChild(hint);sec.appendChild(ta);sec.appendChild(btn);sec.appendChild(msg);
+  var settingsView=document.getElementById('v-settings');
+  if(settingsView)settingsView.insertBefore(sec,settingsView.firstChild);
+
+  function role(){
+    try{return ROLE}catch(e){return ''}
+  }
+  function refreshSettingsVisibility(){
+    sec.hidden=role()!=='owner';
+  }
+  refreshSettingsVisibility();
+
+  function render(text){
+    current=clean(text);
+    var j=joined(current);
+    strips.forEach(function(s){
+      if(!j){s.strip.hidden=true;s.spans[0].textContent='';s.spans[1].textContent='';return}
+      var line=j+' ★ ';
+      s.spans[0].textContent=line;
+      s.spans[1].textContent=line;
+      var dur=Math.max(14,Math.min(70,j.length*0.35));
+      s.track.style.animationDuration=dur+'s';
+      s.strip.hidden=false;
+    });
+    try{
+      if(current)localStorage.setItem(CACHE_KEY,current);
+      else localStorage.removeItem(CACHE_KEY);
+    }catch(e){}
+    if(document.activeElement!==ta&&!taDirty)ta.value=current;
+    return current;
+  }
+
+  function fetchOffer(){
+    return api({op:'offer'}).then(function(j){
+      if(j&&typeof j.offer==='string'){backendOfferOk=true;render(j.offer);return j.offer}
+      throw new Error('no_offer');
+    }).catch(function(){
+      try{
+        if(typeof CFG!=='undefined'&&CFG&&typeof CFG.offer==='string'){backendOfferOk=true;render(CFG.offer);return CFG.offer}
+      }catch(e){}
+      return api({op:'get',path:'settings/offer'}).then(function(j){
+        if(j&&j.exists&&j.data&&typeof j.data.text==='string'){render(j.data.text);return j.data.text}
+        return current;
+      }).catch(function(){return current});
+    });
+  }
+
+  function saveOffer(){
+    if(role()!=='owner'){msg.textContent='Offer sirf owner badal sakta hai.';return Promise.resolve(false)}
+    var text=clean(ta.value);
+    btn.disabled=true;msg.textContent='Save ho raha hai…';
+    var setcfgOk=false,genericOk=false;
+    return api({op:'setcfg',offer:text}).then(function(){setcfgOk=true}).catch(function(){})
+      .then(function(){return api({op:'set',path:'settings/offer',data:{text:text,at:Date.now()}})})
+      .then(function(){genericOk=true}).catch(function(){})
+      .then(function(){
+        btn.disabled=false;
+        if(!setcfgOk&&!genericOk){msg.textContent='Save nahi hua. Internet check karke dobara try karo.';return false}
+        taDirty=false;render(text);
+        msg.textContent=text
+          ?(backendOfferOk?'Save ho gaya ✅ Customer ko app khulte hi offer line dikhegi.'
+                          :'Save ho gaya ✅ Customer ke phone par dikhne ke liye naya Code.gs deploy karna hoga.')
+          :'Offer line band kar di.';
+        return true;
+      });
+  }
+  ta.addEventListener('input',function(){taDirty=true});
+  btn.addEventListener('click',function(){saveOffer()});
+
+  var cached='';
+  try{cached=localStorage.getItem(CACHE_KEY)||''}catch(e){}
+  if(cached)render(cached);
+  fetchOffer();
+  setTimeout(fetchOffer,4000);
+  var checks=0;
+  var iv=setInterval(function(){
+    checks++;refreshSettingsVisibility();
+    try{
+      if(typeof CFG!=='undefined'&&CFG&&typeof CFG.offer==='string'&&clean(CFG.offer)!==current){backendOfferOk=true;render(CFG.offer)}
+    }catch(e){}
+    if(checks>=6)clearInterval(iv);
+  },2000);
+
+  window.__offer={render:render,fetch:fetchOffer,save:saveOffer,clean:clean,joined:joined,
+    refreshSettingsVisibility:refreshSettingsVisibility,
+    get current(){return current},
+    get backendOfferOk(){return backendOfferOk}};
+})();
+</script>
+<!-- /Sona offers-ticker update -->
+<!-- Sona NEW-tag + bestseller update (sona-newbest), 25 Dec 2026
+     Vishal: (1) naya product aaye to us par chamakta NEW tag lage,
+     (2) jo zyada bikta hai wo order list me upar dikhe, kyunki
+     customer starting me order deta hai aur kuch bhool jaye to
+     order ruk jata hai.
+     NEW tag: owner Companies screen par product ke neeche wale
+     button se ya Edit product me checkbox se lagata/hatata hai
+     (product record par isNew save hota hai). 26 Dec 2026 ke baad
+     add hue product par 30 din tak NEW tag apne aap bhi lagta hai;
+     purana catalogue import usse pehle ka hai isliye sab par tag
+     nahi chamkega. Tag hatana ho to toggle OFF kar do.
+     Bestseller: company ke andar zyada bikne wala upar, top 3 par
+     star badge. Sales count backend se product ke saath aata hai
+     (soldQty, sirf ginti - koi customer/order detail nahi); naya
+     Code.gs deploy hone tak owner/salesman ke loaded orders se
+     hisaab lagta hai. Companies (management) screen ka order
+     nahi badalta. Is poore block ko hatane se ye feature band. -->
+<style id="sona-newbest-style">
+.nb-card{position:relative}
+.nb-new,.nb-best{position:absolute;top:8px;z-index:3;border-radius:999px;
+  padding:3px 10px;font-size:13px;font-weight:800;line-height:1.35;
+  box-shadow:0 2px 8px rgba(0,0,0,.35);pointer-events:none;white-space:nowrap}
+.nb-new{left:8px;background:#dc2626;color:#fff;animation:nbBlink 1s ease-in-out infinite}
+.nb-best{right:8px;background:#f59e0b;color:#1c1005}
+@keyframes nbBlink{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.5;transform:scale(1.1)}}
+@media (prefers-reduced-motion:reduce){.nb-new{animation:none}}
+.is-hidden-prod .nb-new,.is-hidden-prod .nb-best{display:none}
+.grp .sizes .nb-new,.grp .sizes .nb-best{display:none!important} /* group card par ek hi badge, size card par dobara nahi */
+.nb-toggle{width:100%;min-height:44px;font-size:16px;font-weight:700;border-radius:10px}
+body.cust .nb-toggle,body.sales .nb-toggle{display:none!important}
+.nb-edit-label{display:flex;align-items:center;gap:10px;font-weight:700;margin:10px 0}
+.nb-edit-label input{width:24px;height:24px;flex:none}
+</style>
+<script id="sona-newbest-script">
+(function(){
+  'use strict';
+  /* 26 Dec 2026 00:00 IST ke baad add hue product = auto NEW (30 din).
+     Usse pehle ka saara catalogue import hai, isliye purane product
+     par apne aap tag nahi lagega - owner toggle se lagayega. */
+  var NEW_SINCE=Date.UTC(2026,11,25,18,30,0);
+  var NEW_DAYS=30*24*60*60*1000;
+  function role(){return typeof ROLE==='undefined'?'owner':ROLE}
+  function isHiddenP(p){return !!p&&(p.hidden===true||p.hidden==='true'||p.hidden===1)}
+  function isNewTag(p){
+    if(!p)return false;
+    if(p.isNew===true||p.isNew==='true'||p.isNew===1)return true;
+    if(p.isNew===false||p.isNew==='false'||p.isNew===0)return false;
+    var at=+p.at||0;
+    return at>NEW_SINCE&&(Date.now()-at)<NEW_DAYS;
+  }
+
+  /* ---------- sales count: backend soldQty pehle, warna loaded orders ---------- */
+  function ordersSales(){
+    var m={};
+    try{
+      (typeof orders!=='undefined'?orders:[]).forEach(function(o){
+        if(!o||o.status==='Cancelled')return;
+        (o.lines||[]).forEach(function(l){
+          if(l&&l.pid)m[l.pid]=(m[l.pid]||0)+num(l.qty)*(num(l.set)||1);
+        });
+      });
+    }catch(e){}
+    return m;
+  }
+  function sold(p,m){
+    if(p&&p.soldQty!==undefined&&p.soldQty!==null&&p.soldQty!==''&&!isNaN(+p.soldQty))return +p.soldQty;
+    return (p&&m[p.id])||0;
+  }
+  function rowKey(p){return p&&p.grp?'g:'+p.grp:'p:'+(p&&p.id)}
+
+  /* current company ke top-3 bestseller rows (visible product me se) */
+  var topKeys={};
+  function computeSort(list){
+    var m=ordersSales(),rowSales={},rowIdx={};
+    list.forEach(function(p,i){
+      var k=rowKey(p);
+      rowSales[k]=(rowSales[k]||0)+sold(p,m);
+      if(rowIdx[k]===undefined)rowIdx[k]=i;
+    });
+    var ranked=Object.keys(rowSales)
+      .filter(function(k){return rowSales[k]>0})
+      .sort(function(a,b){return rowSales[b]-rowSales[a]||rowIdx[a]-rowIdx[b]});
+    /* top-3 sirf un rows me se jo order list me dikhenge (hidden nahi) */
+    var visibleRow={};
+    list.forEach(function(p){if(!isHiddenP(p))visibleRow[rowKey(p)]=true});
+    topKeys={};
+    ranked.filter(function(k){return visibleRow[k]}).slice(0,3)
+      .forEach(function(k){topKeys[k]=true});
+    return list.map(function(p,i){return{p:p,i:i}})
+      .sort(function(a,b){
+        var ka=rowKey(a.p),kb=rowKey(b.p);
+        if(ka!==kb)return (rowSales[kb]-rowSales[ka])||(rowIdx[ka]-rowIdx[kb]);
+        return (sold(b.p,m)-sold(a.p,m))||(a.i-b.i);
+      })
+      .map(function(x){return x.p});
+  }
+
+  /* ---------- badges ---------- */
+  function badges(card){
+    card.classList.add('nb-card');
+    var nw=el('span',{className:'nb-new',textContent:'🆕 NEW'});
+    var bs=el('span',{className:'nb-best',textContent:'⭐ Zyada bikta hai'});
+    nw.hidden=true;bs.hidden=true;
+    card.append(nw,bs);
+    return{
+      paint:function(showNew,showBest){nw.hidden=!showNew;bs.hidden=!showBest}
+    };
+  }
+  function paintSingle(b,p){b.paint(isNewTag(p),!!topKeys[rowKey(p)])}
+  function paintGroup(b,r){
+    var ms=(r&&r.members)||[];
+    b.paint(ms.some(isNewTag),!!(r&&topKeys['g:'+r.grp]));
+  }
+
+  if(typeof orderCard==='function'){
+    var origOrderCard=orderCard;
+    orderCard=function(p){
+      var n=origOrderCard(p),b=badges(n),origUpd=n.upd;
+      n.upd=function(r){origUpd(r);paintSingle(b,r)};
+      return n;
+    };
+  }
+  if(typeof orderGroup==='function'){
+    var origOrderGroup=orderGroup;
+    orderGroup=function(r0){
+      var n=origOrderGroup(r0),b=badges(n),origUpd=n.upd;
+      n.upd=function(r){origUpd(r);paintGroup(b,r)};
+      return n;
+    };
+  }
+
+  /* ---------- NEW tag toggle (sirf owner) ---------- */
+  async function toggleNew(cur,btn){
+    if(role()!=='owner'){say('NEW tag sirf owner laga sakta hai.');return false}
+    if(!db){say('Not connected yet.');return false}
+    var next=!isNewTag(cur);
+    if(btn)btn.disabled=true;
+    var ok=await write(db.doc('companies/'+cid+'/products/'+cur.id).update({isNew:next}));
+    if(btn)btn.disabled=false;
+    if(!ok)return false;
+    cur.isNew=next;
+    var inList=products.find(function(x){return x.id===cur.id});
+    if(inList)inList.isNew=next;
+    say(next?(cur.name||'Product')+' par 🆕 NEW tag lag gaya — customer ko chamakta dikhega.'
+            :(cur.name||'Product')+' ka NEW tag hat gaya.');
+    render();
+    return true;
+  }
+  if(typeof adminCard==='function'){
+    var origAdminCard=adminCard;
+    adminCard=function(p){
+      var n=origAdminCard(p),cur=p,b=badges(n);
+      var btn=el('button',{className:'nb-toggle',type:'button'});
+      btn.onclick=function(){return toggleNew(cur,btn)};
+      n.append(btn);
+      var origUpd=n.upd;
+      n.upd=function(r){
+        cur=r;origUpd(r);
+        b.paint(isNewTag(r),false);
+        btn.textContent=isNewTag(r)?'🆕 NEW tag: ON hai (hatane ke liye dabao)'
+                                   :'🆕 NEW tag lagao';
+        btn.setAttribute('aria-pressed',isNewTag(r)?'true':'false');
+      };
+      return n;
+    };
+  }
+
+  /* Edit product modal me bhi wahi checkbox (save turant hota hai) */
+  var editLabel=null,editCheck=null,editTarget=null;
+  (function buildEditToggle(){
+    var saveBtn=$('esave');
+    if(!saveBtn||!saveBtn.parentNode)return;
+    editCheck=el('input',{type:'checkbox',id:'enewtag'});
+    editLabel=el('label',{className:'nb-edit-label'},editCheck,
+      '🆕 NEW tag lagao (customer ko chamakta dikhega)');
+    saveBtn.parentNode.parentNode.insertBefore(editLabel,saveBtn.parentNode);
+    editCheck.onchange=function(){
+      if(!editTarget)return;
+      var t=editTarget;
+      toggleNew({id:t.id,name:t.name,isNew:!editCheck.checked},null)
+        .then(function(ok){if(!ok)editCheck.checked=!editCheck.checked});
+    };
+  })();
+  if(typeof openEdit==='function'){
+    var origOpenEdit=openEdit;
+    openEdit=function(p){
+      var r=origOpenEdit(p);
+      editTarget=p?{id:p.id,name:p.name||''}:null;
+      if(editLabel)editLabel.hidden=role()!=='owner';
+      if(editCheck)editCheck.checked=isNewTag(p);
+      return r;
+    };
+  }
+
+  /* ---------- render: order list bestseller-first, Companies waisi hi ---------- */
+  var origRender=render;
+  render=function(){
+    var companiesOpen=!$('v-companies').hidden;
+    if(companiesOpen||!products.length)return origRender();
+    var all=products;
+    products=computeSort(all);
+    try{origRender()}finally{products=all}
+  };
+
+  window.__newbest={isNewTag:isNewTag,computeSort:computeSort,
+    ordersSales:ordersSales,toggleNew:toggleNew,
+    topKeys:function(){return Object.keys(topKeys)}};
+})();
+</script>
+<!-- /Sona NEW-tag + bestseller update -->
 </body></html>
