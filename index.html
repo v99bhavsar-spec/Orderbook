@@ -4717,8 +4717,19 @@ body.cust .nb-toggle,body.sales .nb-toggle{display:none!important}
     var b=ev.target&&ev.target.closest?ev.target.closest('button'):null;
     if(!b||b.__sonaSaveWrap||b.__sonaDyn)return;
     var t=(b.textContent||'').trim();
-    var label=/shade save/i.test(t)?'Shade':/^save changes$/i.test(t)?'Changes':
-      /rate save|save rate/i.test(t)?'Rate':null;
+    /* har save/apply par ✓ ya ✕: shade, changes, rate, approve/block, hide/unhide,
+       delete/restore, type badlo — sab par notification */
+    var label=/shade save/i.test(t)?'Shade save ho gaya':/^save changes$/i.test(t)?'Changes save ho gaya':
+      /rate save|save rate/i.test(t)?'Rate save ho gaya':
+      /^approve$/i.test(t)?'Customer approve ho gaya':
+      /^block$/i.test(t)?'Customer block ho gaya':
+      /^reject$/i.test(t)?'Request reject ho gaya':
+      /unhide/i.test(t)?'Product wapas dikhne laga (Unhide ho gaya)':
+      /hide karo|🙈.*hide/i.test(t)?'Product hide ho gaya':
+      /permanent delete/i.test(t)?'Permanent delete ho gaya':
+      /^restore$/i.test(t)?'Restore ho gaya':
+      /^delete$/i.test(t)?'Delete ho gaya (Recycle Bin me gaya)':
+      /type badlo/i.test(t)?'Customer type save ho gaya':null;
     if(!label)return;
     b.__sonaDyn=true;
     var before=msgTexts(),old=b.textContent;
@@ -4727,7 +4738,7 @@ body.cust .nb-toggle,body.sales .nb-toggle{display:none!important}
       b.disabled=false;b.classList.remove('sona-spinning');b.textContent=old;b.__sonaDyn=false;
       var f=changedFail(before);
       if(f&&f!=='__confirm__')show('bad','Save nahi hua. '+reason(f),function(){b.click()});
-      else if(f!=='__confirm__')show('ok',label+' save ho gaya');
+      else if(f!=='__confirm__')show('ok',label);
     },1400);
   },true);
   /* rate khane me badlav apne aap save hota hai: fail na aaye to tick */
@@ -4795,7 +4806,7 @@ body.cust .nb-toggle,body.sales .nb-toggle{display:none!important}
     var b=ev.target&&ev.target.closest?ev.target.closest('button'):null;
     if(!b||b.disabled)return;
     var t=(b.textContent||'').trim();
-    if(LABELS[b.id]||/save|bhejo|approve|login|add|upload|import|delete|restore|apply|jodo|try karo/i.test(t))
+    if(LABELS[b.id]||/save|bhejo|approve|login|add|upload|import|delete|restore|apply|jodo|try karo|khali rate|sab product par|discount lagao/i.test(t))
       waitStart(b);
   },true);
   try{new MutationObserver(function(){if(!toastEl.hidden)waitStop()})
@@ -4827,13 +4838,31 @@ body.cust .nb-toggle,body.sales .nb-toggle{display:none!important}
   var cpct=document.getElementById('cpct');
   if(!cpct)return;
   var lab=cpct.closest('label');
+  /* purana order-time "Company %" column hatao — ab sirf EK discount column dikhega,
+     warna do column dekhkar confusion hota hai aur double-less ka khatra rehta hai */
+  if(lab){lab.hidden=true;lab.style.display='none';}
+  var boff=document.getElementById('boff');
+  if(boff&&boff.closest('section')){boff.closest('section').hidden=true;boff.closest('section').style.display='none';}
   var wrap=document.createElement('div');wrap.id='sona-disc-box';
-  wrap.innerHTML='<label>Company Discount % (MRP varun rate auto bharna)<input id="sona-disc" inputmode="decimal" placeholder="e.g. 10"></label>'
-    +'<button id="sona-disc-apply" type="button">Discount lagao</button>'
+  wrap.innerHTML='<style>'
+    +'#sona-disc-box{margin:10px 0;padding:12px;border:2px solid var(--acc);border-radius:14px}'
+    +'#sona-disc-box .sona-disc-head{font-size:19px;font-weight:800;margin-bottom:8px}'
+    +'#sona-disc-box .sona-disc-row{display:flex;gap:8px;align-items:stretch}'
+    +'#sona-disc{flex:1;min-width:0;font-size:24px;font-weight:800;text-align:center;padding:12px}'
+    +'#sona-disc-apply{flex:none;font-size:18px;font-weight:800;padding:12px 18px;border-radius:12px}'
+    +'#sona-disc-confirm-text{font-size:16px;font-weight:700}'
+    +'#sona-disc-confirm .row{flex-wrap:wrap}'
+    +'#sona-disc-empty,#sona-disc-all{flex:1;min-width:150px;font-size:17px;font-weight:800;padding:14px 10px;border-radius:12px}'
+    +'#sona-disc-cancel{font-size:15px;padding:14px 12px}'
+    +'#sona-disc-msg{font-size:16px;font-weight:700}'
+    +'</style>'
+    +'<div class="sona-disc-head">Company Discount %</div>'
+    +'<div class="sona-disc-row"><input id="sona-disc" inputmode="decimal" placeholder="e.g. 10" aria-label="Company Discount %">'
+    +'<button id="sona-disc-apply" class="fill" type="button">OK — Discount lagao</button></div>'
     +'<p class="mut">Udaharan: MRP 150, Discount 10% tar rate 135 auto bhar jayega. D/W/P/R rate nahi badlenge.</p>'
     +'<p class="mut" id="sona-disc-msg" role="status"></p>'
     +'<div id="sona-disc-confirm" hidden><p id="sona-disc-confirm-text"></p>'
-    +'<div class="row"><button id="sona-disc-empty" type="button"></button>'
+    +'<div class="row"><button id="sona-disc-empty" class="fill" type="button"></button>'
     +'<button id="sona-disc-all" type="button"></button>'
     +'<button id="sona-disc-cancel" type="button">Cancel</button></div></div>';
   lab.after(wrap);
@@ -4883,6 +4912,25 @@ body.cust .nb-toggle,body.sales .nb-toggle{display:none!important}
     bAll.textContent='Sab product par ('+list.length+')';
     conf.hidden=false;msg.textContent='';
   };
+  function paintRateBox(p){
+    try{
+      /* grouped card: bahar wala .grp nahi, andar ke har size card ko alag paint karo,
+         warna sirf aakhri size ka rate box bharta tha aur baaki khali dikhte the */
+      document.querySelectorAll('#clist .item:not(.grp)').forEach(function(card){
+        var nameInp=null,mrpInp=null,rateInp=null,offInp=null;
+        card.querySelectorAll('label').forEach(function(l){
+          var inp=l.querySelector('input:not(.sona-type-pct)');if(!inp)return;
+          if(/Product name/.test(l.textContent))nameInp=inp;
+          else if(/MRP/.test(l.textContent)&&!/Discount|% less/.test(l.textContent))mrpInp=inp;
+          else if(/Rate per pc/.test(l.textContent))rateInp=inp;
+          else if(/Discount % \(Normal rate\)|% less on MRP/.test(l.textContent))offInp=inp;
+        });
+        if(nameInp&&mrpInp&&rateInp&&nameInp.value===(p.name||'')&&String(mrpInp.value)===String(p.mrp||'')){
+          rateInp.value=p.rate||'';if(offInp)offInp.value=p.off||'';
+        }
+      });
+    }catch(e){}
+  }
   async function apply(which){
     if(!pending)return;
     var job=pending;pending=null;conf.hidden=true;
@@ -4890,21 +4938,38 @@ body.cust .nb-toggle,body.sales .nb-toggle{display:none!important}
     bApply.disabled=true;
     var c=company(job.cid);
     if(!await write(db.doc('companies/'+job.cid).update({disc:String(job.d),pct:''}))){   /* purana order-time % band, warna double less hoga */
-      bApply.disabled=false;msg.textContent='Discount save nahi hua. Phir try karo.';return;
+      bApply.disabled=false;msg.textContent='✕ Discount save nahi hua. Phir try karo.';
+      if(window.__saveNotify)window.__saveNotify.showBad('Discount save nahi hua. Internet ya server busy ho sakta hai.',
+        function(){bApply.click()});
+      return;
     }
     if(c){c.disc=String(job.d);c.pct='';var cp=document.getElementById('cpct');if(cp)cp.value='';}
     var done=0;
+    bEmpty.disabled=true;bAll.disabled=true;bCancel.disabled=true;
+    /* badi company me save ek-ek karke server par jata hai, der lagti hai —
+       rate box turant bhar kar dikhao, tick save pura hone par hi aayega */
+    targets.forEach(function(p){
+      var r=rateFrom(p.mrp,String(job.d));
+      if(r!==null){var keepRate=p.rate,keepOff=p.off;p.rate=r;p.off=String(job.d);paintRateBox(p);p.rate=keepRate;p.off=keepOff;}
+    });
     for(var i=0;i<targets.length;i++){
       msg.textContent='Rate bhar raha hai '+(i+1)+' / '+targets.length+'…';
       if(!await saveProduct(job.cid,targets[i],{off:String(job.d)}))break;
+      /* rate box me turant dikhe: local data + screen dono update, refresh ka wait nahi */
+      targets[i].off=String(job.d);
+      targets[i].rate=rateFrom(targets[i].mrp,String(job.d))||targets[i].rate;
+      paintRateBox(targets[i]);
       done++;
     }
-    bApply.disabled=false;sync();render();
+    bApply.disabled=false;bEmpty.disabled=false;bAll.disabled=false;bCancel.disabled=false;
+    sync();render();targets.slice(0,done).forEach(paintRateBox);
     if(done===targets.length){
-      msg.textContent='Discount '+job.d+'% lag gaya. '+done+' product ke rate MRP varun bhar gaye.';
-      if(window.__saveNotify)window.__saveNotify.showText('Discount lag gaya — '+done+' product ke rate bhar gaye');
+      msg.textContent='✓ '+job.d+'% discount lag gaya, '+done+' product ke rate bhar gaye.';
+      if(window.__saveNotify)window.__saveNotify.showText(job.d+'% discount lag gaya, '+done+' product ke rate bhar gaye');
     }else{
-      msg.textContent=done+' / '+targets.length+' product ke rate bhare. Phir try karo.';
+      msg.textContent='✕ '+done+' / '+targets.length+' product ke rate bhare. Server busy ho sakta hai — phir try karo.';
+      if(window.__saveNotify)window.__saveNotify.showBad('Discount ke '+done+' / '+targets.length+' rate bhare, baaki nahi hue. Server busy ho sakta hai.',
+        function(){bApply.click()});
     }
   }
   bEmpty.onclick=function(){apply('empty')};
@@ -4969,7 +5034,8 @@ body.cust .nb-toggle,body.sales .nb-toggle{display:none!important}
     return '';
   }
   function enhanceCards(){
-    document.querySelectorAll('#clist .item').forEach(function(card){
+    /* grouped: sirf andar ke size card, warna type % khana pehle size ke MRP se banta tha */
+    document.querySelectorAll('#clist .item:not(.grp)').forEach(function(card){
       /* product % khane ka naam saaf karo */
       card.querySelectorAll('label').forEach(function(lab){
         if(lab.firstChild&&lab.firstChild.nodeType===3&&/^\s*% less on MRP\s*$/.test(lab.firstChild.textContent))
