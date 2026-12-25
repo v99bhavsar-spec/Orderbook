@@ -2427,10 +2427,11 @@ body.cust .ctype-lab,body.cust .ctype-btn,body.cust .ctype-box{display:none!impo
 </script>
 <!-- /Sona 4-rate update -->
 <!-- Sona Hide/Unhide update: stock nahi hai to product hide karo.
-     Order list me product ke neeche Hide/Unhide button; naam dikhta rahega
-     lekin photo nahi dikhegi (compact row, scrolling fast rahegi),
-     hidden product order me nahi lagega, aur jab tak Unhide na dabao
-     hidden hi rahega (reload / edit / import se apne aap nahi khulega).
+     Order list me product ke neeche Hide button; Hide karte hi product
+     order list se bilkul hat jata hai aur sirf company-wise Hidden
+     product list me dikhta hai, wahan se Unhide karne par wapas order
+     list me aa jata hai. Jab tak Unhide na dabao hidden hi rahega
+     (reload / edit / import se apne aap nahi khulega).
      Hide/Unhide sirf owner aur salesman kar sakte hain, customer nahi.
      Is poore block ko hatane se ye feature band ho jayega. -->
 <style id="sona-hide">
@@ -2442,10 +2443,17 @@ body.cust .hide-btn{display:none!important}
 /* hidden = compact row: photo aur qty/rate fields DOM se hi hat jate hain
    (neeche script me), sirf naam + badge + Unhide button dikhta hai,
    taaki lambi list me scrolling fast rahe */
-.is-hidden-prod{outline:2px dashed #b91c1c;outline-offset:-2px;padding:8px!important;gap:6px!important}
-.is-hidden-prod .hide-row{display:flex;align-items:center;gap:8px;margin-top:0}
-.is-hidden-prod .hide-badge{flex:none}
-.is-hidden-prod .hide-btn{flex:1;width:auto;min-height:40px}
+.is-hidden-prod{outline:2px dashed #b91c1c;outline-offset:-2px;padding:6px 8px!important;gap:4px!important}
+.is-hidden-prod .hide-row{display:flex;align-items:center;gap:6px;margin-top:0}
+.is-hidden-prod .hide-badge{flex:none;font-size:11px;padding:1px 8px}
+.is-hidden-prod .hide-btn{flex:0 1 auto;width:auto;min-height:32px;padding:4px 12px;font-size:14px}
+/* Companies (management) me hidden product compact slim row: naam +
+   chhota badge + chhota Unhide, bada card nahi (25 Dec 2026 Vishal:
+   "kitna bada bada dikh raha hai, wo aisa nahi hona"). Order list me
+   hidden product dikhta hi nahi - sirf Hidden product list me. */
+#clist .is-hidden-prod{padding:5px 8px!important;border-radius:8px}
+#clist .is-hidden-prod strong{font-size:13px}
+#clist .is-hidden-prod input{padding:4px 8px;font-size:14px}
 .is-hidden-prod .info .mut,.is-hidden-prod .info .amt,.is-hidden-prod .info button.small{display:none}
 #clist .is-hidden-prod .top>div label+label{display:none}
 /* photo guarantee (25 Dec 2026 Vishal ne live check me pakda: MRP/rate
@@ -2455,8 +2463,8 @@ body.cust .hide-btn{display:none!important}
    hidden ho to group ki badi photo bhi gayab (has-hidden-prod). */
 .is-hidden-prod>img,.is-hidden-prod>.ph,
 .is-hidden-prod .top>img,.is-hidden-prod .top>.ph,
-.has-hidden-prod>img,.has-hidden-prod>.ph,
-.has-hidden-prod .top>img,.has-hidden-prod .top>.ph{display:none!important}
+#olist .has-hidden-prod>img,#olist .has-hidden-prod>.ph,
+#olist .has-hidden-prod .top>img,#olist .has-hidden-prod .top>.ph{display:none!important}
 /* Hidden product list: order screen par button (owner + salesman),
    customer ko button aur list dono nahi dikhte */
 #hidden-open{width:100%;min-height:44px;font-size:16px;font-weight:700;color:#b91c1c;border-color:#b91c1c}
@@ -2506,7 +2514,7 @@ body.cust #hidden-open,body.cust #hidden-box{display:none!important}
       delete cart.lines[cur.id];keep();removed=true;
     }
     if(!quiet)say(next
-      ?(cur.name||'Product')+' hidden kar diya — stock nahi hai, ab ye order me nahi lagega.'+(removed?' Cart me tha, wahan se bhi hata diya.':'')+' Stock aane par Unhide dabana.'
+      ?(cur.name||'Product')+' hidden kar diya — order list se hat gaya, sirf Hidden product list me dikhega.'+(removed?' Cart me tha, wahan se bhi hata diya.':'')+' Stock aane par Hidden product list se Unhide karna.'
       :(cur.name||'Product')+' unhide kar diya — ab order me lagega.');
     render();
     return true;
@@ -2643,24 +2651,31 @@ body.cust #hidden-open,body.cust #hidden-box{display:none!important}
     var origAdminGroup=adminGroup;
     adminGroup=function(r0){
       var n=origAdminGroup(r0);
-      var collapse=collapser(function(){
-        var top=kids(n,function(c){return has(c,'top')})[0];
-        if(!top)return[];
-        return kids(top,function(c){return c.tagName==='IMG'||has(c,'ph')});
-      });
       var origUpd=n.upd;
       n.upd=function(r){
         origUpd(r);
-        var h=anyHidden(r);
-        n.classList.toggle('has-hidden-prod',h);
-        collapse(h);
+        /* Companies management screen hai: hidden size compact row
+           me dikhega lekin group photo rahega, taaki owner product
+           pehchan/edit kar sake. Order list me hidden size aata hi
+           nahi, isliye wahan visible sizes ke saath photo rehta hai. */
+        n.classList.toggle('has-hidden-prod',anyHidden(r));
       };
       return n;
     };
   }
 
-  /* ---------- render: hidden product cart me nahi rahega;
-       customer ko hidden product dikhega hi nahi ---------- */
+  /* ---------- render: hidden product cart me nahi rahega aur
+       order list se BILKUL hat jayega (owner, salesman, customer -
+       teeno ke liye; 25 Dec 2026 Vishal: "wahan se wo hat jaye, sirf
+       Hidden product me dikhe, chahiye to wapas wahan se la sakte").
+       Grouped sizes me hidden size render hi nahi hota, visible
+       sizes photo ke saath normal dikhte hain, saare size hidden
+       hon to poora group gayab. Search me bhi hidden nahi aayega
+       kyunki filter render se pehle lagta hai. Companies
+       (management) screen par hidden product compact row me
+       dikhta rahega taaki owner edit/unhide kar sake - isliye
+       filter sirf tab lagta hai jab Companies screen band ho
+       (views ek-ek karke khulte hain). ---------- */
   var origRender=render;
   render=function(){
     /* current company ke live products se hidden cache/count taza rakho
@@ -2679,10 +2694,15 @@ body.cust #hidden-open,body.cust #hidden-box{display:none!important}
       keep();
       say('Hidden product cart se hata diya (stock nahi hai): '+removed.join(', '));
     }
-    if(typeof ROLE!=='undefined'&&ROLE==='customer'){
+    var companiesOpen=!$('v-companies').hidden;
+    if(!companiesOpen){
       var all=products;
-      products=all.filter(function(p){return !isHidden(p)});
+      var vis=all.filter(function(p){return !isHidden(p)});
+      products=vis;
       try{origRender()}finally{products=all}
+      /* saare product hidden hon to "No products yet" galat lagega */
+      if(cid&&all.length&&!vis.length&&!$('v-order').hidden)
+        $('oempty').textContent='Is company ke saare product hidden hain — upar Hidden product list me dekho.';
     }else origRender();
   };
 
