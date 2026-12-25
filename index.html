@@ -1358,244 +1358,8 @@ button:active,.btn:active{transform:scale(.98)}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
 
-/* New Tools */
-#sona-tools-btn{
-  position:fixed;right:max(14px,env(safe-area-inset-right,0px));
-  bottom:calc(env(safe-area-inset-bottom,0px) + 104px);z-index:18;
-  border:0;border-radius:999px;padding:12px 17px;color:#fff;background:var(--sona-grad);
-  box-shadow:0 12px 28px rgba(122,53,10,.38);font-size:15px;
-}
-#sona-tools{
-  position:fixed;inset:0;z-index:35;background:rgba(20,10,4,.55);
-  display:grid;align-items:end;justify-items:center;padding:12px;
-}
-#sona-tools[hidden]{display:none!important}
-.sona-sheet{
-  width:min(100%,620px);max-height:calc(100dvh - 24px);overflow:auto;
-  background:var(--card);color:var(--fg);border:1px solid var(--line);
-  border-radius:26px;padding:18px;box-shadow:0 24px 60px rgba(0,0,0,.35);
-  display:grid;gap:14px;
-}
-.sona-head{display:flex;align-items:center;gap:10px}
-.sona-head h2{flex:1;font-size:22px}
-.sona-card{border:1px solid var(--line);border-radius:18px;padding:14px;display:grid;gap:10px;background:var(--bg)}
-.sona-card h3{margin:0;font-size:17px}
-.sona-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}
-.sona-grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
-.sona-out{
-  border-radius:14px;padding:12px;background:rgba(234,122,18,.13);
-  font-weight:700;line-height:1.55;white-space:pre-line;
-}
-.sona-sheet textarea{width:100%;font:inherit;color:var(--fg);border:1px solid var(--line);resize:vertical}
-.sona-small{font-size:13px;color:var(--mut);margin:0}
-@media (min-width:700px){
-  #sona-tools{align-items:center}
-  #sona-tools-btn{bottom:26px;right:26px}
-}
 </style>
 
-<button id="sona-tools-btn" type="button" aria-haspopup="dialog">✨ New Tools</button>
-<div id="sona-tools" hidden>
-  <div class="sona-sheet" role="dialog" aria-modal="true" aria-labelledby="sona-title">
-    <div class="sona-head">
-      <h2 id="sona-title">✨ New Tools</h2>
-      <button id="sona-close" type="button" aria-label="Band karo">✕</button>
-    </div>
-
-    <div class="sona-card">
-      <h3>🎨 Design setting</h3>
-      <div class="sona-grid3">
-        <button type="button" data-sona-theme="light">☀️ Light</button>
-        <button type="button" data-sona-theme="dark">🌙 Dark</button>
-        <button type="button" data-sona-theme="auto">📱 Auto</button>
-      </div>
-      <div class="sona-grid">
-        <button type="button" id="sona-font-minus">A− Chhota text</button>
-        <button type="button" id="sona-font-plus">A+ Bada text</button>
-      </div>
-    </div>
-
-    <div class="sona-card">
-      <h3>🧮 Rate / Scheme calculator</h3>
-      <div class="sona-grid">
-        <label>MRP ₹<input id="sona-mrp" inputmode="decimal" placeholder="100"></label>
-        <label>% less<input id="sona-off" inputmode="decimal" placeholder="35"></label>
-        <label>Qty (pcs)<input id="sona-qty" inputmode="numeric" placeholder="12"></label>
-        <label>Scheme: Buy + Free<input id="sona-scheme" placeholder="10+2"></label>
-      </div>
-      <div class="sona-out" id="sona-calc-out">MRP aur % less daalte hi rate yahin dikhega.</div>
-      <button type="button" id="sona-calc-copy">📋 Calculation copy karo</button>
-    </div>
-
-    <div class="sona-card">
-      <h3>🧾 Current order final amount</h3>
-      <p class="sona-small">Ye sirf hisaab ke liye hai — saved order ka total change nahi hoga.</p>
-      <div class="sona-grid">
-        <label>Extra discount %<input id="sona-extra-off" inputmode="decimal" placeholder="0"></label>
-        <label>Transport ₹<input id="sona-transport" inputmode="decimal" placeholder="0"></label>
-      </div>
-      <div class="sona-out" id="sona-order-out">Order total: ₹0</div>
-      <div class="sona-grid">
-        <button type="button" id="sona-order-copy">📋 Summary copy</button>
-        <button type="button" id="sona-order-wa">💬 WhatsApp bhejo</button>
-      </div>
-    </div>
-
-    <div class="sona-card">
-      <h3>📝 Quick note</h3>
-      <textarea id="sona-note" rows="3" placeholder="Yahan note likho… ye isi phone/browser me save rahega."></textarea>
-      <div class="sona-grid">
-        <button type="button" id="sona-note-copy">📋 Note copy</button>
-        <button type="button" id="sona-note-wa">💬 Shop WhatsApp</button>
-      </div>
-    </div>
-
-    <div class="sona-grid">
-      <button type="button" id="sona-top">⬆️ Upar jao</button>
-      <button type="button" id="sona-full">⛶ Full screen</button>
-    </div>
-  </div>
-</div>
-
-<script id="sona-tools-script">
-(function(){
-  'use strict';
-  var SHOP_WA='919404188666';
-  function $(id){return document.getElementById(id)}
-  function num(id){var v=parseFloat(($(id).value||'').replace(/,/g,''));return isFinite(v)?v:0}
-  function money(v){return '₹'+(Math.round(v*100)/100).toLocaleString('en-IN',{maximumFractionDigits:2})}
-  function store(k,v){try{localStorage.setItem(k,v)}catch(e){}}
-  function read(k){try{return localStorage.getItem(k)}catch(e){return null}}
-
-  var btn=$('sona-tools-btn'), panel=$('sona-tools');
-
-  function applyTheme(t){
-    if(t==='dark'||t==='light'){document.documentElement.setAttribute('data-theme',t);store('ob_theme_v2',t)}
-    else{document.documentElement.removeAttribute('data-theme');try{localStorage.removeItem('ob_theme_v2')}catch(e){}}
-  }
-  var savedTheme=read('ob_theme_v2');
-  if(savedTheme==='dark'||savedTheme==='light')document.documentElement.setAttribute('data-theme',savedTheme);
-  document.querySelectorAll('[data-sona-theme]').forEach(function(b){
-    b.addEventListener('click',function(){applyTheme(b.getAttribute('data-sona-theme'))});
-  });
-
-  var font=parseInt(read('ob_font_v2')||'16',10);
-  if(!isFinite(font))font=16;
-  function applyFont(){
-    font=Math.max(14,Math.min(20,font));
-    document.documentElement.style.setProperty('--sona-font',font+'px');
-    store('ob_font_v2',String(font));
-  }
-  applyFont();
-  $('sona-font-minus').addEventListener('click',function(){font--;applyFont()});
-  $('sona-font-plus').addEventListener('click',function(){font++;applyFont()});
-
-  function calcText(){
-    var mrp=num('sona-mrp'),off=num('sona-off'),qty=num('sona-qty');
-    if(!mrp)return 'MRP aur % less daalte hi rate yahin dikhega.';
-    var rate=mrp*(1-off/100), lines=[];
-    lines.push('MRP: '+money(mrp)+'  |  Less: '+off+'%');
-    lines.push('Rate per pc: '+money(rate));
-    if(qty>0)lines.push('Qty: '+qty+' pcs  |  Total: '+money(rate*qty));
-    var raw=($('sona-scheme').value||'').trim();
-    var m=raw.match(/(\d+(?:\.\d+)?)\s*\+\s*(\d+(?:\.\d+)?)/);
-    if(m){
-      var buy=parseFloat(m[1]),free=parseFloat(m[2]);
-      if(buy>0&&free>=0){
-        var eff=rate*buy/(buy+free);
-        lines.push('Scheme '+buy+'+'+free+' par effective rate: '+money(eff)+' / pc');
-      }
-    }
-    return lines.join('\n');
-  }
-  function updateCalc(){$('sona-calc-out').textContent=calcText()}
-  ['sona-mrp','sona-off','sona-qty','sona-scheme'].forEach(function(id){
-    $(id).addEventListener('input',updateCalc);
-  });
-
-  function selectedText(id){
-    var el=$(id); if(!el||!el.options||el.selectedIndex<0)return '';
-    return (el.options[el.selectedIndex].textContent||'').trim();
-  }
-  function orderSummary(){
-    var netEl=$('net'),countsEl=$('counts');
-    var totalText=netEl?netEl.textContent.trim():'₹0';
-    var total=parseFloat(totalText.replace(/[^0-9.]/g,''))||0;
-    var off=num('sona-extra-off'),transport=num('sona-transport');
-    var discount=total*off/100, final=Math.max(0,total-discount+transport);
-    var lines=['Shri Krishna NX — Order Summary'];
-    var party=selectedText('oparty'),company=selectedText('ocompany');
-    if(party)lines.push('Party: '+party);
-    if(company)lines.push('Company: '+company);
-    if(countsEl&&countsEl.textContent.trim())lines.push(countsEl.textContent.trim());
-    lines.push('Order total: '+money(total));
-    if(off)lines.push('Extra discount ('+off+'%): -'+money(discount));
-    if(transport)lines.push('Transport: +'+money(transport));
-    lines.push('Final amount: '+money(final));
-    return lines.join('\n');
-  }
-  function updateOrder(){$('sona-order-out').textContent=orderSummary()}
-  ['sona-extra-off','sona-transport'].forEach(function(id){
-    $(id).addEventListener('input',updateOrder);
-  });
-  if(window.MutationObserver){
-    var mo=new MutationObserver(updateOrder);
-    ['net','counts'].forEach(function(id){var el=$(id);if(el)mo.observe(el,{childList:true,subtree:true,characterData:true})});
-  }
-
-  function copyText(text,button){
-    function done(){
-      if(!button)return;
-      var old=button.textContent;button.textContent='✅ Copy ho gaya';
-      setTimeout(function(){button.textContent=old},1600);
-    }
-    if(navigator.clipboard&&navigator.clipboard.writeText){
-      navigator.clipboard.writeText(text).then(done).catch(function(){fallback()});
-    }else fallback();
-    function fallback(){
-      var ta=document.createElement('textarea');ta.value=text;ta.style.position='fixed';ta.style.opacity='0';
-      document.body.appendChild(ta);ta.select();
-      try{document.execCommand('copy')}catch(e){}
-      ta.remove();done();
-    }
-  }
-  $('sona-calc-copy').addEventListener('click',function(){copyText(calcText(),this)});
-  $('sona-order-copy').addEventListener('click',function(){copyText(orderSummary(),this)});
-  $('sona-order-wa').addEventListener('click',function(){
-    window.open('https://wa.me/'+SHOP_WA+'?text='+encodeURIComponent(orderSummary()),'_blank');
-  });
-
-  var note=$('sona-note');
-  note.value=read('ob_quick_note_v2')||'';
-  note.addEventListener('input',function(){store('ob_quick_note_v2',note.value)});
-  $('sona-note-copy').addEventListener('click',function(){copyText(note.value,this)});
-  $('sona-note-wa').addEventListener('click',function(){
-    var text=note.value.trim()||'Namaste, mujhe order ke baare me baat karni hai.';
-    window.open('https://wa.me/'+SHOP_WA+'?text='+encodeURIComponent(text),'_blank');
-  });
-
-  function openPanel(){updateCalc();updateOrder();panel.hidden=false;$('sona-close').focus()}
-  function closePanel(){panel.hidden=true;btn.focus()}
-  btn.addEventListener('click',openPanel);
-  $('sona-close').addEventListener('click',closePanel);
-  panel.addEventListener('click',function(e){if(e.target===panel)closePanel()});
-  document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!panel.hidden)closePanel()});
-  $('sona-top').addEventListener('click',function(){closePanel();window.scrollTo({top:0,behavior:'smooth'})});
-  $('sona-full').addEventListener('click',function(){
-    if(document.fullscreenElement){document.exitFullscreen&&document.exitFullscreen()}
-    else if(document.documentElement.requestFullscreen){document.documentElement.requestFullscreen()}
-  });
-
-  function syncButton(){
-    var gate=$('gate'),login=$('login');
-    var blocked=(gate&&!gate.hidden)||(login&&!login.hidden);
-    btn.style.display=blocked?'none':'';
-    if(blocked)panel.hidden=true;
-  }
-  syncButton();setInterval(syncButton,700);
-  updateCalc();updateOrder();
-})();
-</script>
 
 <!-- Sona keyboard update (25 Dec 2026): keyboard-first product filling on PC.
      Only adds Enter/Arrow navigation, photo-upload keyboard access, focus highlight
@@ -3601,7 +3365,9 @@ body.cust #olist .item .info button.small,body.sales #olist .item .info button.s
   function markDismissed(){
     try{window.localStorage.setItem(DISMISS_KEY,String(Date.now()))}catch(e){}
   }
-  function shouldAutoShow(){return !standalone()&&!dismissedRecently()}
+  var SHOWN_KEY='skn-install-shown';
+  function shownOnce(){try{return !!window.localStorage.getItem(SHOWN_KEY)}catch(e){return false}}
+  function shouldAutoShow(){return !standalone()&&!dismissedRecently()&&!shownOnce()}
   function openBox(){box.hidden=false}
   function closeBox(){box.hidden=true}
   function dismissBox(){markDismissed();closeBox()}
@@ -3633,7 +3399,7 @@ body.cust #olist .item .info button.small,body.sales #olist .item .info button.s
   });
   // Link khulte hi popup apne aap — gate/approval screen par bhi (box fixed, gate ke upar).
   // Band karne par 7 din tak auto nahi aayega; header button hamesha rahega.
-  if(shouldAutoShow())setTimeout(function(){if(shouldAutoShow())openBox()},500);
+  if(shouldAutoShow())setTimeout(function(){if(shouldAutoShow()){try{window.localStorage.setItem(SHOWN_KEY,'1')}catch(e){}openBox()}},500);
 
   window.addEventListener('beforeinstallprompt',function(e){
     e.preventDefault();deferred=e;
@@ -3653,7 +3419,7 @@ body.cust #olist .item .info button.small,body.sales #olist .item .info button.s
     try{navigator.serviceWorker.register('sw.js').catch(function(){})}catch(e){}
   }
   window.__install={standalone:standalone,platform:platform,inAppBrowser:inAppBrowser,chromeIntentUrl:chromeIntentUrl,openBox:openBox,closeBox:closeBox,
-    dismissBox:dismissBox,shouldAutoShow:shouldAutoShow,dismissedRecently:dismissedRecently,
+    dismissBox:dismissBox,shouldAutoShow:shouldAutoShow,dismissedRecently:dismissedRecently,shownOnce:shownOnce,SHOWN_KEY:SHOWN_KEY,
     DISMISS_KEY:DISMISS_KEY,DISMISS_DAYS:DISMISS_DAYS,
     get deferred(){return deferred}};
 })();
@@ -3661,31 +3427,26 @@ body.cust #olist .item .info button.small,body.sales #olist .item .info button.s
 <!-- /Sona install-button update -->
 <!-- Sona offers-ticker update (sona-offer) -->
 <style id="sona-offer-style">
-.sona-offer-strip{position:relative;height:58px;min-height:58px;color:#fff;border-radius:10px;overflow:hidden;display:flex;align-items:center;box-shadow:0 3px 12px rgba(124,58,237,.45);background:linear-gradient(90deg,#1d4ed8,#7c3aed,#db2777,#ea580c,#1d4ed8);background-size:300% 100%;animation:sona-offer-bg 9s linear infinite}
+.sona-offer-strip{position:relative;height:58px;min-height:58px;color:#fff;border-radius:10px;overflow:hidden;display:flex;align-items:center;box-shadow:0 3px 12px rgba(124,58,237,.45);background:linear-gradient(90deg,#1e3a8a,#2563eb,#38bdf8,#2563eb,#1e3a8a)}
 .sona-offer-strip[hidden]{display:none}
 .sona-offer-strip.sona-offer-top{position:absolute;top:0;left:0;right:0;border-radius:0;z-index:5}
 .sona-offer-strip.sona-offer-hasphoto{height:142px;min-height:142px}
-.sona-offer-strip.sona-theme-winter{background:linear-gradient(90deg,#1d4ed8,#7c3aed,#db2777,#ea580c,#1d4ed8);background-size:300% 100%}
-.sona-offer-strip.sona-theme-monsoon{background:linear-gradient(90deg,#0369a1,#0891b2,#059669,#0284c7,#0369a1);background-size:300% 100%;box-shadow:0 3px 12px rgba(3,105,161,.45)}
-.sona-offer-strip.sona-theme-multicolour{background:linear-gradient(90deg,#dc2626,#ea580c,#eab308,#16a34a,#2563eb,#7c3aed,#dc2626);background-size:300% 100%;box-shadow:0 3px 12px rgba(219,39,119,.45)}
-.sona-offer-strip.sona-theme-festival{background:linear-gradient(90deg,#991b1b,#dc2626,#d97706,#f59e0b,#991b1b);background-size:300% 100%;box-shadow:0 3px 12px rgba(217,119,6,.5)}
+.sona-offer-strip.sona-theme-winter{background:linear-gradient(90deg,#1e3a8a,#2563eb,#38bdf8,#2563eb,#1e3a8a)}
+.sona-offer-strip.sona-theme-monsoon{background:linear-gradient(90deg,#0369a1,#0891b2,#059669,#0284c7,#0369a1);box-shadow:0 3px 12px rgba(3,105,161,.45)}
+.sona-offer-strip.sona-theme-multicolour{background:linear-gradient(90deg,#dc2626,#ea580c,#eab308,#16a34a,#2563eb,#7c3aed,#dc2626);box-shadow:0 3px 12px rgba(219,39,119,.45)}
+.sona-offer-strip.sona-theme-festival{background:linear-gradient(90deg,#991b1b,#dc2626,#d97706,#f59e0b,#991b1b);box-shadow:0 3px 12px rgba(217,119,6,.5)}
 .sona-offer-strip.sona-theme-simple{background:linear-gradient(90deg,#b91c1c,#ea580c);background-size:100% 100%;animation:none;box-shadow:0 2px 8px rgba(185,28,28,.35)}
 /* gate/login par strip card ke upar: #gate>div/#login>div wale card style se bachao (safed khali box bug) */
 #gate>.sona-offer-strip,#login>.sona-offer-strip{position:relative;padding:0;border:0;display:flex;width:min(100%,380px);margin:0 auto 12px;border-radius:16px;box-shadow:0 3px 12px rgba(124,58,237,.45)}
 #gate>.sona-offer-strip[hidden],#login>.sona-offer-strip[hidden]{display:none}
-#gate>.sona-offer-strip.sona-theme-winter,#login>.sona-offer-strip.sona-theme-winter{background:linear-gradient(90deg,#1d4ed8,#7c3aed,#db2777,#ea580c,#1d4ed8);background-size:300% 100%}
-#gate>.sona-offer-strip.sona-theme-monsoon,#login>.sona-offer-strip.sona-theme-monsoon{background:linear-gradient(90deg,#0369a1,#0891b2,#059669,#0284c7,#0369a1);background-size:300% 100%}
-#gate>.sona-offer-strip.sona-theme-multicolour,#login>.sona-offer-strip.sona-theme-multicolour{background:linear-gradient(90deg,#dc2626,#ea580c,#eab308,#16a34a,#2563eb,#7c3aed,#dc2626);background-size:300% 100%}
-#gate>.sona-offer-strip.sona-theme-festival,#login>.sona-offer-strip.sona-theme-festival{background:linear-gradient(90deg,#991b1b,#dc2626,#d97706,#f59e0b,#991b1b);background-size:300% 100%}
+#gate>.sona-offer-strip.sona-theme-winter,#login>.sona-offer-strip.sona-theme-winter{background:linear-gradient(90deg,#1e3a8a,#2563eb,#38bdf8,#2563eb,#1e3a8a)}
+#gate>.sona-offer-strip.sona-theme-monsoon,#login>.sona-offer-strip.sona-theme-monsoon{background:linear-gradient(90deg,#0369a1,#0891b2,#059669,#0284c7,#0369a1)}
+#gate>.sona-offer-strip.sona-theme-multicolour,#login>.sona-offer-strip.sona-theme-multicolour{background:linear-gradient(90deg,#dc2626,#ea580c,#eab308,#16a34a,#2563eb,#7c3aed,#dc2626)}
+#gate>.sona-offer-strip.sona-theme-festival,#login>.sona-offer-strip.sona-theme-festival{background:linear-gradient(90deg,#991b1b,#dc2626,#d97706,#f59e0b,#991b1b)}
 #gate>.sona-offer-strip.sona-theme-simple,#login>.sona-offer-strip.sona-theme-simple{background:linear-gradient(90deg,#b91c1c,#ea580c);background-size:100% 100%}
-.sona-offer-strip::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:.85;background-image:radial-gradient(circle,#fff 1.6px,transparent 2.2px),radial-gradient(circle,#fff 1.2px,transparent 1.8px),radial-gradient(circle,#e0f2fe 1px,transparent 1.6px);background-size:90px 44px,140px 44px,60px 44px;background-position:0 -10px,40px -22px,20px -6px;animation:sona-offer-snow 3.2s linear infinite}
-.sona-offer-strip.sona-theme-simple::before{display:none}
-.sona-offer-strip.sona-theme-festival::before{background-image:radial-gradient(circle,#fde68a 1.8px,transparent 2.4px),radial-gradient(circle,#fff 1.2px,transparent 1.8px);background-size:80px 44px,130px 44px}
-@keyframes sona-offer-snow{from{background-position:0 -14px,40px -30px,20px -10px}to{background-position:14px 44px,58px 44px,30px 44px}}
-@keyframes sona-offer-bg{from{background-position:0% 50%}to{background-position:300% 50%}}
 .sona-offer-track{position:relative;z-index:1;display:inline-flex;align-items:center;white-space:nowrap;will-change:transform;animation-name:sona-offer-scroll;animation-timing-function:linear;animation-iteration-count:infinite}
 .sona-offer-half{display:inline-flex;align-items:center;white-space:nowrap}
-.sona-offer-track span.sona-offer-text{padding-right:14px;font-size:22px;font-weight:900;letter-spacing:.3px;line-height:58px;text-transform:uppercase;text-shadow:0 1px 3px rgba(0,0,0,.55),0 0 8px rgba(0,0,0,.25)}
+.sona-offer-track span.sona-offer-text{color:#fff;padding-right:14px;font-size:22px;font-weight:900;letter-spacing:.3px;line-height:58px;text-transform:uppercase;text-shadow:0 1px 3px rgba(0,0,0,.55),0 0 8px rgba(0,0,0,.25)}
 .sona-offer-item{display:inline-flex;flex-direction:column;align-items:center;background:none;border:0;padding:6px 8px 8px;margin-right:10px;cursor:pointer;color:#fff;font:inherit}
 .sona-offer-item .sona-offer-photowrap{position:relative;display:inline-block;flex:none}
 .sona-offer-item img{width:92px;height:92px;border-radius:16px;object-fit:cover;background:#fff;border:3px solid #fff;flex:none;display:block;box-shadow:0 3px 10px rgba(0,0,0,.35);box-sizing:border-box}
@@ -3693,7 +3454,7 @@ body.cust #olist .item .info button.small,body.sales #olist .item .info button.s
 .sona-offer-item .sona-offer-patti{display:block;width:92px;box-sizing:border-box;margin-top:5px;background:#fde047;color:#b91c1c;font-size:14px;font-weight:900;line-height:1.15;text-align:center;border:2px solid #fff;border-radius:10px;padding:4px 6px;box-shadow:0 3px 8px rgba(0,0,0,.35);white-space:normal;overflow-wrap:break-word}
 .sona-offer-strip:hover .sona-offer-track,.sona-offer-strip:active .sona-offer-track{animation-play-state:paused}
 @keyframes sona-offer-scroll{from{transform:translateX(0)}to{transform:translateX(-50%)}}
-@media (prefers-reduced-motion:reduce){.sona-offer-track{animation:none}.sona-offer-strip{animation:none}.sona-offer-strip::before{animation:none}}
+@media (prefers-reduced-motion:reduce){.sona-offer-track{animation:none}}
 #sona-offer-text{width:100%;box-sizing:border-box}
 #sona-offer-theme{width:100%;box-sizing:border-box;margin:8px 0;padding:10px;border-radius:10px;font-size:16px;font-weight:700}
 #sona-offer-search,#sona-offer-taginput{width:100%;box-sizing:border-box;margin:6px 0;padding:11px;border-radius:10px;font-size:16px}
@@ -4159,7 +3920,7 @@ body.cust #olist .item .info button.small,body.sales #olist .item .info button.s
 })();
 </script>
 <!-- /Sona offers-ticker update -->
-<!-- Sona NEW-tag + bestseller update (sona-newbest), 25 Dec 2026
+<!-- Sona NEW-tag update (sona-newbest), 25 Dec 2026
      Vishal: (1) naya product aaye to us par chamakta NEW tag lage,
      (2) jo zyada bikta hai wo order list me upar dikhe, kyunki
      customer starting me order deta hai aur kuch bhool jaye to
@@ -4170,23 +3931,15 @@ body.cust #olist .item .info button.small,body.sales #olist .item .info button.s
      add hue product par 30 din tak NEW tag apne aap bhi lagta hai;
      purana catalogue import usse pehle ka hai isliye sab par tag
      nahi chamkega. Tag hatana ho to toggle OFF kar do.
-     Bestseller: company ke andar zyada bikne wala upar, top 3 par
-     star badge. Sales count backend se product ke saath aata hai
-     (soldQty, sirf ginti - koi customer/order detail nahi); naya
-     Code.gs deploy hone tak owner/salesman ke loaded orders se
-     hisaab lagta hai. Companies (management) screen ka order
-     nahi badalta. Is poore block ko hatane se ye feature band. -->
+     Bestseller ginti/sort 25 Dec 2026 ko Vishal ke kehne par hatayi
+     gayi - product normal order me dikhte hain. -->
 <style id="sona-newbest-style">
 .nb-card{position:relative}
-.nb-new,.nb-best{position:absolute;top:8px;z-index:3;border-radius:999px;
+.nb-new{position:absolute;top:8px;z-index:3;border-radius:999px;
   padding:3px 10px;font-size:13px;font-weight:800;line-height:1.35;
-  box-shadow:0 2px 8px rgba(0,0,0,.35);pointer-events:none;white-space:nowrap}
-.nb-new{left:8px;background:#dc2626;color:#fff;animation:nbBlink 1s ease-in-out infinite}
-.nb-best{right:8px;background:#f59e0b;color:#1c1005}
-@keyframes nbBlink{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.5;transform:scale(1.1)}}
-@media (prefers-reduced-motion:reduce){.nb-new{animation:none}}
-.is-hidden-prod .nb-new,.is-hidden-prod .nb-best{display:none}
-.grp .sizes .nb-new,.grp .sizes .nb-best{display:none!important} /* group card par ek hi badge, size card par dobara nahi */
+  box-shadow:0 1px 4px rgba(0,0,0,.25);pointer-events:none;white-space:nowrap}
+.nb-new{left:8px;background:#dc2626;color:#fff}
+.is-hidden-prod .nb-new,.is-hidden-prod .grp .sizes .nb-new{display:none!important} /* group card par ek hi badge, size card par dobara nahi */
 .nb-toggle{width:100%;min-height:44px;font-size:16px;font-weight:700;border-radius:10px}
 body.cust .nb-toggle,body.sales .nb-toggle{display:none!important}
 .nb-edit-label{display:flex;align-items:center;gap:10px;font-weight:700;margin:10px 0}
@@ -4201,7 +3954,6 @@ body.cust .nb-toggle,body.sales .nb-toggle{display:none!important}
   var NEW_SINCE=Date.UTC(2026,11,25,18,30,0);
   var NEW_DAYS=30*24*60*60*1000;
   function role(){return typeof ROLE==='undefined'?'owner':ROLE}
-  function isHiddenP(p){return !!p&&(p.hidden===true||p.hidden==='true'||p.hidden===1)}
   function isNewTag(p){
     if(!p)return false;
     if(p.isNew===true||p.isNew==='true'||p.isNew===1)return true;
@@ -4210,67 +3962,20 @@ body.cust .nb-toggle,body.sales .nb-toggle{display:none!important}
     return at>NEW_SINCE&&(Date.now()-at)<NEW_DAYS;
   }
 
-  /* ---------- sales count: backend soldQty pehle, warna loaded orders ---------- */
-  function ordersSales(){
-    var m={};
-    try{
-      (typeof orders!=='undefined'?orders:[]).forEach(function(o){
-        if(!o||o.status==='Cancelled')return;
-        (o.lines||[]).forEach(function(l){
-          if(l&&l.pid)m[l.pid]=(m[l.pid]||0)+num(l.qty)*(num(l.set)||1);
-        });
-      });
-    }catch(e){}
-    return m;
-  }
-  function sold(p,m){
-    if(p&&p.soldQty!==undefined&&p.soldQty!==null&&p.soldQty!==''&&!isNaN(+p.soldQty))return +p.soldQty;
-    return (p&&m[p.id])||0;
-  }
-  function rowKey(p){return p&&p.grp?'g:'+p.grp:'p:'+(p&&p.id)}
-
-  /* current company ke top-3 bestseller rows (visible product me se) */
-  var topKeys={};
-  function computeSort(list){
-    var m=ordersSales(),rowSales={},rowIdx={};
-    list.forEach(function(p,i){
-      var k=rowKey(p);
-      rowSales[k]=(rowSales[k]||0)+sold(p,m);
-      if(rowIdx[k]===undefined)rowIdx[k]=i;
-    });
-    var ranked=Object.keys(rowSales)
-      .filter(function(k){return rowSales[k]>0})
-      .sort(function(a,b){return rowSales[b]-rowSales[a]||rowIdx[a]-rowIdx[b]});
-    /* top-3 sirf un rows me se jo order list me dikhenge (hidden nahi) */
-    var visibleRow={};
-    list.forEach(function(p){if(!isHiddenP(p))visibleRow[rowKey(p)]=true});
-    topKeys={};
-    ranked.filter(function(k){return visibleRow[k]}).slice(0,3)
-      .forEach(function(k){topKeys[k]=true});
-    return list.map(function(p,i){return{p:p,i:i}})
-      .sort(function(a,b){
-        var ka=rowKey(a.p),kb=rowKey(b.p);
-        if(ka!==kb)return (rowSales[kb]-rowSales[ka])||(rowIdx[ka]-rowIdx[kb]);
-        return (sold(b.p,m)-sold(a.p,m))||(a.i-b.i);
-      })
-      .map(function(x){return x.p});
-  }
-
-  /* ---------- badges ---------- */
+  /* ---------- badge ---------- */
   function badges(card){
     card.classList.add('nb-card');
     var nw=el('span',{className:'nb-new',textContent:'🆕 NEW'});
-    var bs=el('span',{className:'nb-best',textContent:'⭐ Zyada bikta hai'});
-    nw.hidden=true;bs.hidden=true;
-    card.append(nw,bs);
+    nw.hidden=true;
+    card.append(nw);
     return{
-      paint:function(showNew,showBest){nw.hidden=!showNew;bs.hidden=!showBest}
+      paint:function(showNew){nw.hidden=!showNew}
     };
   }
-  function paintSingle(b,p){b.paint(isNewTag(p),!!topKeys[rowKey(p)])}
+  function paintSingle(b,p){b.paint(isNewTag(p))}
   function paintGroup(b,r){
     var ms=(r&&r.members)||[];
-    b.paint(ms.some(isNewTag),!!(r&&topKeys['g:'+r.grp]));
+    b.paint(ms.some(isNewTag));
   }
 
   if(typeof orderCard==='function'){
@@ -4302,7 +4007,7 @@ body.cust .nb-toggle,body.sales .nb-toggle{display:none!important}
     cur.isNew=next;
     var inList=products.find(function(x){return x.id===cur.id});
     if(inList)inList.isNew=next;
-    say(next?(cur.name||'Product')+' par 🆕 NEW tag lag gaya — customer ko chamakta dikhega.'
+    say(next?(cur.name||'Product')+' par 🆕 NEW tag lag gaya — customer ko saaf dikhega.'
             :(cur.name||'Product')+' ka NEW tag hat gaya.');
     render();
     return true;
@@ -4317,7 +4022,7 @@ body.cust .nb-toggle,body.sales .nb-toggle{display:none!important}
       var origUpd=n.upd;
       n.upd=function(r){
         cur=r;origUpd(r);
-        b.paint(isNewTag(r),false);
+        b.paint(isNewTag(r));
         btn.textContent=isNewTag(r)?'🆕 NEW tag: ON hai (hatane ke liye dabao)'
                                    :'🆕 NEW tag lagao';
         btn.setAttribute('aria-pressed',isNewTag(r)?'true':'false');
@@ -4333,7 +4038,7 @@ body.cust .nb-toggle,body.sales .nb-toggle{display:none!important}
     if(!saveBtn||!saveBtn.parentNode)return;
     editCheck=el('input',{type:'checkbox',id:'enewtag'});
     editLabel=el('label',{className:'nb-edit-label'},editCheck,
-      '🆕 NEW tag lagao (customer ko chamakta dikhega)');
+      '🆕 NEW tag lagao (customer ko saaf dikhega)');
     saveBtn.parentNode.parentNode.insertBefore(editLabel,saveBtn.parentNode);
     editCheck.onchange=function(){
       if(!editTarget)return;
@@ -4353,22 +4058,10 @@ body.cust .nb-toggle,body.sales .nb-toggle{display:none!important}
     };
   }
 
-  /* ---------- render: order list bestseller-first, Companies waisi hi ---------- */
-  var origRender=render;
-  render=function(){
-    var companiesOpen=!$('v-companies').hidden;
-    if(companiesOpen||!products.length)return origRender();
-    var all=products;
-    products=computeSort(all);
-    try{origRender()}finally{products=all}
-  };
-
-  window.__newbest={isNewTag:isNewTag,computeSort:computeSort,
-    ordersSales:ordersSales,toggleNew:toggleNew,
-    topKeys:function(){return Object.keys(topKeys)}};
+  window.__newbest={isNewTag:isNewTag,toggleNew:toggleNew};
 })();
 </script>
-<!-- /Sona NEW-tag + bestseller update -->
+<!-- /Sona NEW-tag update -->
 <!-- Sona shade-wise order update: makeup item EK card, upar ek photo,
      neeche har shade ki alag patti (rang box + shade naam/number +
      minus-plus qty). Cart/order list me har shade line par colour box +
