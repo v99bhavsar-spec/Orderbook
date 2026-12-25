@@ -4849,7 +4849,10 @@ body.cust .nb-toggle,body.sales .nb-toggle{display:none!important}
     +'#sona-disc-box .sona-disc-head{font-size:19px;font-weight:800;margin-bottom:8px}'
     +'#sona-disc-box .sona-disc-row{display:flex;gap:8px;align-items:stretch}'
     +'#sona-disc{flex:1;min-width:0;font-size:24px;font-weight:800;text-align:center;padding:12px}'
-    +'#sona-disc-apply{flex:none;font-size:18px;font-weight:800;padding:12px 18px;border-radius:12px}'
+    +'#sona-disc-apply{flex:none;font-size:20px;font-weight:900;padding:14px 22px;border-radius:12px}'
+    +'#sona-disc-bar{height:14px;background:#e5e7eb;border-radius:8px;overflow:hidden;margin:8px 0}'
+    +'#sona-disc-bar-fill{height:100%;width:0;background:var(--acc);transition:width .3s}'
+    +'#sona-disc-resume{font-size:18px;font-weight:900;padding:14px 18px;border-radius:12px;width:100%}'
     +'#sona-disc-confirm-text{font-size:16px;font-weight:700}'
     +'#sona-disc-confirm .row{flex-wrap:wrap}'
     +'#sona-disc-empty,#sona-disc-all{flex:1;min-width:150px;font-size:17px;font-weight:800;padding:14px 10px;border-radius:12px}'
@@ -4858,9 +4861,11 @@ body.cust .nb-toggle,body.sales .nb-toggle{display:none!important}
     +'</style>'
     +'<div class="sona-disc-head">Company Discount %</div>'
     +'<div class="sona-disc-row"><input id="sona-disc" inputmode="decimal" placeholder="e.g. 10" aria-label="Company Discount %">'
-    +'<button id="sona-disc-apply" class="fill" type="button">OK — Discount lagao</button></div>'
+    +'<button id="sona-disc-apply" class="fill" type="button">💾 Save karo</button></div>'
     +'<p class="mut">Udaharan: MRP 150, Discount 10% tar rate 135 auto bhar jayega. D/W/P/R rate nahi badlenge.</p>'
     +'<p class="mut" id="sona-disc-msg" role="status"></p>'
+    +'<div id="sona-disc-bar" hidden><div id="sona-disc-bar-fill"></div></div>'
+    +'<button id="sona-disc-resume" class="fill" type="button" hidden></button>'
     +'<div id="sona-disc-confirm" hidden><p id="sona-disc-confirm-text"></p>'
     +'<div class="row"><button id="sona-disc-empty" class="fill" type="button"></button>'
     +'<button id="sona-disc-all" type="button"></button>'
@@ -4872,20 +4877,33 @@ body.cust .nb-toggle,body.sales .nb-toggle{display:none!important}
   var inp=document.getElementById('sona-disc'),msg=document.getElementById('sona-disc-msg'),
       conf=document.getElementById('sona-disc-confirm'),ctext=document.getElementById('sona-disc-confirm-text'),
       bEmpty=document.getElementById('sona-disc-empty'),bAll=document.getElementById('sona-disc-all'),
-      bCancel=document.getElementById('sona-disc-cancel'),bApply=document.getElementById('sona-disc-apply');
+      bCancel=document.getElementById('sona-disc-cancel'),bApply=document.getElementById('sona-disc-apply'),
+      bar=document.getElementById('sona-disc-bar'),barFill=document.getElementById('sona-disc-bar-fill'),
+      bResume=document.getElementById('sona-disc-resume');
+  var dirty=false,applying=false,resumeJob=null,lastCid=null;
+  inp.addEventListener('input',function(){dirty=true});
   function discOf(c){var d=parseFloat(c&&c.disc);return isFinite(d)&&d>0&&d<100?d:0}
+  function isOwner(){return typeof ROLE==='undefined'||ROLE==='owner'}
   function sync(){
     var c=(typeof company==='function'&&cid)?company(cid):null;
-    var owner=(typeof ROLE==='undefined'||ROLE==='owner');
-    wrap.hidden=!owner;
-    if(c&&document.activeElement!==inp)inp.value=c.disc||'';
+    var owner=isOwner();
+    wrap.hidden=!owner;               /* discount % sirf owner dekhe/badle, baaki lock */
+    inp.disabled=!owner||applying;bApply.disabled=!owner||applying;
+    if(cid!==lastCid){lastCid=cid;dirty=false;pending=null;conf.hidden=true;
+      if(!resumeJob||resumeJob.cid!==cid){resumeJob=null;bResume.hidden=true;}}
+    /* Vishal ne 25 likha to screen par 25 hi rahe — purana 30 wapas likhkar
+       change rokna hi asal gadbad thi; sirf company badalne/save ke baad refresh */
+    if(c&&!dirty&&!pending&&!applying&&document.activeElement!==inp)inp.value=c.disc||'';
     var d=c?discOf(c):0;
     badge.hidden=!(owner&&d);
     if(d)badge.textContent='Discount '+d+'%';
+    /* product % + edit form ke % khane bhi owner only */
+    var eo=document.getElementById('eoff');
+    if(eo&&eo.closest('label'))eo.closest('label').style.display=owner?'':'none';
   }
   setInterval(sync,800);sync();
   var pending=null;
-  bCancel.onclick=function(){conf.hidden=true;pending=null;msg.textContent='Discount nahi lagaya. Rate jaise hai waisa raha.'};
+  bCancel.onclick=function(){conf.hidden=true;pending=null;dirty=false;sync();msg.textContent='Discount nahi lagaya. Rate jaise hai waisa raha.'};
   bApply.onclick=async function(){
     var c=cid?company(cid):null;
     if(!c)return msg.textContent='Pehle company chuno.';
@@ -4902,14 +4920,30 @@ body.cust .nb-toggle,body.sales .nb-toggle{display:none!important}
     if(!isFinite(d)||d<0||d>=100)return msg.textContent='Discount % 0 se 100 ke beech daalo, jaise 10.';
     if(!loaded.products)return msg.textContent='Product load hone do, phir discount lagao.';
     var list=products.filter(function(p){return num(p.mrp)>0});
-    var khali=list.filter(function(p){return String(p.rate==null?'':p.rate).trim()===''});
-    var purane=list.length-khali.length;
-    pending={cid:cid,d:d,list:list,khali:khali};
-    ctext.textContent=list.length+' product ke rate badlenge (MRP varun '+d+'% less). '
-      +(purane?purane+' product me pehle se rate hai — "Sab product par" chuna to haath wale rate bhi badlenge. ':'')
-      +'D/W/P/R rate nahi badlenge.';
-    bEmpty.textContent='Sirf khali rate walo par ('+khali.length+')';
-    bAll.textContent='Sab product par ('+list.length+')';
+    var oldD=discOf(c);
+    /* teen hisse: khali rate, pehle wale discount se bhare rate (ye naye % se
+       badalne hi chahiye — yahi 30 se 25 na hone ki wajah thi: purana code
+       inhe 'pehle se rate hai' samajhkar chhod deta tha), aur haath wale rate */
+    var khali=[],auto=[],haath=[];
+    list.forEach(function(p){
+      if(String(p.rate==null?'':p.rate).trim()==='')khali.push(p);
+      else if(oldD>0&&(num(p.off)===oldD||String(p.rate)===rateFrom(p.mrp,String(oldD))))auto.push(p);
+      else haath.push(p);
+    });
+    var primary=auto.concat(khali);
+    pending={cid:cid,d:d,oldD:oldD,list:list,khali:khali,auto:auto,haath:haath,primary:primary};
+    if(d===oldD&&oldD>0)
+      ctext.textContent='Discount pehle se '+d+'% set hai. '+primary.length+' product ke rate bharne/badlane bache hain. '
+        +(haath.length?haath.length+' haath wale rate nahi badlenge. ':'')+'D/W/P/R rate nahi badlenge.';
+    else
+      ctext.textContent=(oldD>0?'Discount '+oldD+'% se badalkar '+d+'% ho jayega. ':'')
+        +primary.length+' product ke rate badlenge (MRP varun '+d+'% less)'
+        +(auto.length?': '+auto.length+' pehle discount wale':'')
+        +(khali.length?(auto.length?' + ':'')+khali.length+' khali rate wale':'')+'. '
+        +(haath.length?haath.length+' haath wale rate nahi badlenge — sab badalna ho to doosra button dabao, usse haath wale rate bhi badlenge. ':'')
+        +'D/W/P/R rate nahi badlenge.';
+    bEmpty.textContent='💾 Save karo ('+primary.length+' rate badlenge)';
+    bAll.textContent='Sab product par — haath wale bhi ('+list.length+')';
     conf.hidden=false;msg.textContent='';
   };
   function paintRateBox(p){
@@ -4932,46 +4966,81 @@ body.cust .nb-toggle,body.sales .nb-toggle{display:none!important}
     }catch(e){}
   }
   async function apply(which){
-    if(!pending)return;
-    var job=pending;pending=null;conf.hidden=true;
-    var targets=which==='all'?job.list:job.khali;
-    bApply.disabled=true;
-    var c=company(job.cid);
-    if(!await write(db.doc('companies/'+job.cid).update({disc:String(job.d),pct:''}))){   /* purana order-time % band, warna double less hoga */
-      bApply.disabled=false;msg.textContent='✕ Discount save nahi hua. Phir try karo.';
-      if(window.__saveNotify)window.__saveNotify.showBad('Discount save nahi hua. Internet ya server busy ho sakta hai.',
-        function(){bApply.click()});
-      return;
+    if(applying)return;
+    var job;
+    if(which==='resume'&&resumeJob)job=resumeJob;
+    else{
+      if(!pending)return;
+      job=pending;pending=null;
+      job.targets=which==='all'?job.list:job.primary;
+      job.doneIds={};job.discSaved=false;
     }
-    if(c){c.disc=String(job.d);c.pct='';var cp=document.getElementById('cpct');if(cp)cp.value='';}
-    var done=0;
-    bEmpty.disabled=true;bAll.disabled=true;bCancel.disabled=true;
-    /* badi company me save ek-ek karke server par jata hai, der lagti hai —
-       rate box turant bhar kar dikhao, tick save pura hone par hi aayega */
-    targets.forEach(function(p){
+    conf.hidden=true;bResume.hidden=true;applying=true;
+    bApply.disabled=true;bEmpty.disabled=true;bAll.disabled=true;bCancel.disabled=true;inp.disabled=true;
+    var c=company(job.cid),total=job.targets.length;
+    var doneCount=function(){return Object.keys(job.doneIds).length};
+    var finish=function(){
+      applying=false;bEmpty.disabled=false;bAll.disabled=false;bCancel.disabled=false;
+      inp.disabled=false;bApply.disabled=false;bar.hidden=true;
+    };
+    if(!job.discSaved){
+      msg.textContent='⏳ Discount '+job.d+'% save ho raha hai…';
+      if(!await write(db.doc('companies/'+job.cid).update({disc:String(job.d),pct:''}))){   /* purana order-time % band, warna double less hoga */
+        finish();resumeJob=job;
+        bResume.textContent='Phir try karo — '+job.d+'% discount save karo';bResume.hidden=false;
+        msg.textContent='✕ Discount save nahi hua. Internet ya server busy ho sakta hai — neeche button dabakar phir try karo.';
+        if(window.__saveNotify)window.__saveNotify.showBad('Discount save nahi hua. Internet ya server busy ho sakta hai.',
+          function(){apply('resume')});
+        return;
+      }
+      job.discSaved=true;
+      if(c){c.disc=String(job.d);c.pct='';var cp=document.getElementById('cpct');if(cp)cp.value='';}
+    }
+    var remaining=job.targets.filter(function(p){return !job.doneIds[p.id]});
+    /* rate box turant naye rate dikhaye, tick save pura hone par hi aayega */
+    remaining.forEach(function(p){
       var r=rateFrom(p.mrp,String(job.d));
-      if(r!==null){var keepRate=p.rate,keepOff=p.off;p.rate=r;p.off=String(job.d);paintRateBox(p);p.rate=keepRate;p.off=keepOff;}
+      if(r!==null){var kr=p.rate,ko=p.off;p.rate=r;p.off=String(job.d);paintRateBox(p);p.rate=kr;p.off=ko;}
     });
-    for(var i=0;i<targets.length;i++){
-      msg.textContent='Rate bhar raha hai '+(i+1)+' / '+targets.length+'…';
-      if(!await saveProduct(job.cid,targets[i],{off:String(job.d)}))break;
-      /* rate box me turant dikhe: local data + screen dono update, refresh ka wait nahi */
-      targets[i].off=String(job.d);
-      targets[i].rate=rateFrom(targets[i].mrp,String(job.d))||targets[i].rate;
-      paintRateBox(targets[i]);
-      done++;
+    var t0=Date.now(),cur=doneCount();
+    bar.hidden=false;
+    var paintProg=function(){
+      var sec=Math.floor((Date.now()-t0)/1000);
+      barFill.style.width=(total?Math.round(cur/total*100):100)+'%';
+      msg.textContent='⏳ Rate save ho raha hai '+cur+' / '+total+' ('+(total?Math.round(cur/total*100):100)+'%)… '+sec+'s — screen band mat karo';
+    };
+    paintProg();
+    var timer=setInterval(paintProg,1000);
+    for(var i=0;i<remaining.length;i++){
+      var p=remaining[i],ok=false;
+      for(var tryN=0;tryN<3&&!ok;tryN++){          /* server busy ho to usi product par dobara try */
+        if(tryN)await new Promise(function(r){setTimeout(r,700)});
+        ok=await saveProduct(job.cid,p,{off:String(job.d)});
+      }
+      if(!ok)break;
+      job.doneIds[p.id]=1;p.off=String(job.d);
+      p.rate=rateFrom(p.mrp,String(job.d))||p.rate;
+      paintRateBox(p);cur=doneCount();paintProg();
     }
-    bApply.disabled=false;bEmpty.disabled=false;bAll.disabled=false;bCancel.disabled=false;
-    sync();render();targets.slice(0,done).forEach(paintRateBox);
-    if(done===targets.length){
-      msg.textContent='✓ '+job.d+'% discount lag gaya, '+done+' product ke rate bhar gaye.';
-      if(window.__saveNotify)window.__saveNotify.showText(job.d+'% discount lag gaya, '+done+' product ke rate bhar gaye');
+    clearInterval(timer);finish();
+    dirty=false;inp.value=String(job.d);sync();render();
+    job.targets.forEach(function(p){if(job.doneIds[p.id])paintRateBox(p)});
+    var done=doneCount();
+    if(done===total){
+      resumeJob=null;
+      msg.textContent='✓ '+job.d+'% discount save ho gaya, '+done+' product ke rate badal gaye.';
+      if(window.__saveNotify)window.__saveNotify.showText(job.d+'% discount save ho gaya, '+done+' product ke rate badal gaye');
     }else{
-      msg.textContent='✕ '+done+' / '+targets.length+' product ke rate bhare. Server busy ho sakta hai — phir try karo.';
-      if(window.__saveNotify)window.__saveNotify.showBad('Discount ke '+done+' / '+targets.length+' rate bhare, baaki nahi hue. Server busy ho sakta hai.',
-        function(){bApply.click()});
+      /* aadha kaam saaf dikhe + baaki wahi se phir try, shuru se nahi */
+      remaining.forEach(function(p){if(!job.doneIds[p.id])paintRateBox(p)});
+      resumeJob=job;
+      bResume.textContent='Baaki '+(total-done)+' rate phir try karo';bResume.hidden=false;
+      msg.textContent='✕ '+job.d+'% set ho gaya, lekin '+done+' / '+total+' rate badle. Baaki '+(total-done)+' bache hain — server busy ho sakta hai, neeche button dabakar phir try karo.';
+      if(window.__saveNotify)window.__saveNotify.showBad(job.d+'% discount ke '+done+' / '+total+' rate badle, baaki '+(total-done)+' nahi hue. Server busy ho sakta hai.',
+        function(){apply('resume')});
     }
   }
+  bResume.onclick=function(){apply('resume')};
   bEmpty.onclick=function(){apply('empty')};
   bAll.onclick=function(){apply('all')};
   /* naya product: MRP daalte hi company discount wala rate auto */
@@ -5034,6 +5103,13 @@ body.cust .nb-toggle,body.sales .nb-toggle{display:none!important}
     return '';
   }
   function enhanceCards(){
+    if(!isOwner()){   /* % khane sirf owner ke liye, salesman/customer ko dikhe hi nahi */
+      document.querySelectorAll('.sona-type-pct').forEach(function(x){x.remove()});
+      document.querySelectorAll('#clist .item label').forEach(function(l){
+        if(/Discount % \(Normal rate\)|% less on MRP/.test(l.textContent))l.style.display='none';
+      });
+      return;
+    }
     /* grouped: sirf andar ke size card, warna type % khana pehle size ke MRP se banta tha */
     document.querySelectorAll('#clist .item:not(.grp)').forEach(function(card){
       /* product % khane ka naam saaf karo */
