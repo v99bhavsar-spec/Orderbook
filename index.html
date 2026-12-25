@@ -3640,7 +3640,7 @@ body.cust #olist .item .info button.small,body.sales #olist .item .info button.s
 .sona-offer-strip{position:relative;height:44px;min-height:44px;color:#fff;border-radius:10px;overflow:hidden;display:flex;align-items:center;box-shadow:0 3px 12px rgba(124,58,237,.45);background:linear-gradient(90deg,#1d4ed8,#7c3aed,#db2777,#ea580c,#1d4ed8);background-size:300% 100%;animation:sona-offer-bg 9s linear infinite}
 .sona-offer-strip[hidden]{display:none}
 .sona-offer-strip.sona-offer-top{position:absolute;top:0;left:0;right:0;border-radius:0;z-index:5}
-.sona-offer-strip.sona-offer-hasphoto{height:90px;min-height:90px}
+.sona-offer-strip.sona-offer-hasphoto{height:142px;min-height:142px}
 .sona-offer-strip.sona-theme-winter{background:linear-gradient(90deg,#1d4ed8,#7c3aed,#db2777,#ea580c,#1d4ed8);background-size:300% 100%}
 .sona-offer-strip.sona-theme-monsoon{background:linear-gradient(90deg,#0369a1,#0891b2,#059669,#0284c7,#0369a1);background-size:300% 100%;box-shadow:0 3px 12px rgba(3,105,161,.45)}
 .sona-offer-strip.sona-theme-multicolour{background:linear-gradient(90deg,#dc2626,#ea580c,#eab308,#16a34a,#2563eb,#7c3aed,#dc2626);background-size:300% 100%;box-shadow:0 3px 12px rgba(219,39,119,.45)}
@@ -3654,11 +3654,11 @@ body.cust #olist .item .info button.small,body.sales #olist .item .info button.s
 .sona-offer-track{position:relative;z-index:1;display:inline-flex;align-items:center;white-space:nowrap;will-change:transform;animation-name:sona-offer-scroll;animation-timing-function:linear;animation-iteration-count:infinite}
 .sona-offer-half{display:inline-flex;align-items:center;white-space:nowrap}
 .sona-offer-track span.sona-offer-text{padding-right:12px;font-size:17px;font-weight:800;letter-spacing:.2px;line-height:44px;text-shadow:0 1px 3px rgba(0,0,0,.55),0 0 8px rgba(0,0,0,.25)}
-.sona-offer-item{display:inline-flex;align-items:center;background:none;border:0;padding:6px 10px 12px;margin-right:10px;cursor:pointer;color:#fff;font:inherit}
+.sona-offer-item{display:inline-flex;flex-direction:column;align-items:center;background:none;border:0;padding:6px 8px 8px;margin-right:10px;cursor:pointer;color:#fff;font:inherit}
 .sona-offer-item .sona-offer-photowrap{position:relative;display:inline-block;flex:none}
-.sona-offer-item img{width:68px;height:68px;border-radius:16px;object-fit:cover;background:#fff;border:3px solid #fff;flex:none;display:block;box-shadow:0 3px 10px rgba(0,0,0,.35)}
-.sona-offer-item .sona-offer-nophoto{width:68px;height:68px;border-radius:16px;background:#fff;color:#9a3412;display:inline-flex;align-items:center;justify-content:center;font-size:34px;flex:none;border:3px solid #fff}
-.sona-offer-item .sona-offer-tag{position:absolute;left:50%;bottom:-9px;transform:translateX(-50%) rotate(-4deg);background:#fde047;color:#b91c1c;font-size:13px;font-weight:900;border:2px solid #fff;border-radius:999px;padding:3px 10px;box-shadow:0 3px 8px rgba(0,0,0,.45);white-space:nowrap;z-index:2}
+.sona-offer-item img{width:92px;height:92px;border-radius:16px;object-fit:cover;background:#fff;border:3px solid #fff;flex:none;display:block;box-shadow:0 3px 10px rgba(0,0,0,.35);box-sizing:border-box}
+.sona-offer-item .sona-offer-nophoto{width:92px;height:92px;box-sizing:border-box;border-radius:16px;background:#fff;color:#9a3412;display:inline-flex;align-items:center;justify-content:center;font-size:34px;flex:none;border:3px solid #fff}
+.sona-offer-item .sona-offer-patti{display:block;width:92px;box-sizing:border-box;margin-top:5px;background:#fde047;color:#b91c1c;font-size:14px;font-weight:900;line-height:1.15;text-align:center;border:2px solid #fff;border-radius:10px;padding:4px 6px;box-shadow:0 3px 8px rgba(0,0,0,.35);white-space:normal;overflow-wrap:break-word}
 .sona-offer-strip:hover .sona-offer-track,.sona-offer-strip:active .sona-offer-track{animation-play-state:paused}
 @keyframes sona-offer-scroll{from{transform:translateX(0)}to{transform:translateX(-50%)}}
 @media (prefers-reduced-motion:reduce){.sona-offer-track{animation:none}.sona-offer-strip{animation:none}.sona-offer-strip::before{animation:none}}
@@ -3781,11 +3781,11 @@ body.cust #olist .item .info button.small,body.sales #olist .item .info button.s
       var ph=document.createElement('span');ph.className='sona-offer-nophoto';ph.textContent='🎁';
       wrap.appendChild(ph);
     }
-    if(it.tag){
-      var tg=document.createElement('span');tg.className='sona-offer-tag';tg.textContent=it.tag;
-      wrap.appendChild(tg);
-    }
     b.appendChild(wrap);
+    if(it.tag){
+      var tg=document.createElement('span');tg.className='sona-offer-patti';tg.textContent=it.tag;
+      b.appendChild(tg);
+    }
     b.addEventListener('click',function(){openProduct(it)});
     return b;
   }
@@ -4605,4 +4605,55 @@ body.cust .nb-toggle,body.sales .nb-toggle{display:none!important}
 })();
 </script>
 <!-- /Sona shade-wise order update -->
+<!-- Sona photo-highlight update: order screen par product photo ubhra
+     hua dikhe (safed kinari + naram shadow + halka contrast), size
+     bilkul wahi. Photo tap = bada preview (#zoom), ✕ / bahar tap /
+     Escape se band, photo par dobara tap = aur bada (shade chart).
+     Is block ko hatane se feature band ho jayega. -->
+<style id="sona-photo-highlight-style">
+#olist .item>img.sona-photo-hl{box-sizing:border-box;border:3px solid #fff;border-radius:16px;background:#fff;box-shadow:0 0 0 1px rgba(154,52,18,.28),0 6px 18px rgba(0,0,0,.20);filter:contrast(1.05) saturate(1.10) brightness(1.02);cursor:zoom-in}
+#zoom img{border-radius:14px;border:3px solid #fff;box-sizing:border-box;box-shadow:0 10px 34px rgba(0,0,0,.55);filter:contrast(1.04) saturate(1.08)}
+#zoom button{font-size:17px;font-weight:800;padding:10px 22px;border-radius:999px}
+.sona-zoom-hint{color:#fff;text-align:center;font-size:14px;font-weight:700;text-shadow:0 1px 4px rgba(0,0,0,.7);justify-self:center}
+</style>
+<script id="sona-photo-highlight-script">
+(function(){
+  'use strict';
+  function mark(n){
+    try{
+      var img=n&&n.querySelector?n.querySelector(':scope > img'):null;
+      if(img){img.classList.add('sona-photo-hl');img.title='Photo bada dekhne ke liye tap karo';}
+    }catch(e){}
+    return n;
+  }
+  if(typeof orderCard==='function'){
+    var origOrderCard=orderCard;
+    orderCard=function(p){return mark(origOrderCard(p));};
+  }
+  if(typeof orderGroup==='function'){
+    var origOrderGroup=orderGroup;
+    orderGroup=function(r){return mark(origOrderGroup(r));};
+  }
+  var zoom=document.getElementById('zoom');
+  if(zoom){
+    var btn=zoom.querySelector('button');
+    if(btn)btn.textContent='✕ Band karo';
+    if(!zoom.querySelector('.sona-zoom-hint')){
+      var hint=document.createElement('div');
+      hint.className='sona-zoom-hint';
+      hint.textContent='Photo par dobara tap karo = aur bada · Bahar tap = band';
+      zoom.appendChild(hint);
+    }
+    /* bahar (kaale hisse) tap = band; photo tap = aur bada (purana) */
+    zoom.addEventListener('click',function(ev){
+      if(ev.target===zoom){zoom.hidden=true;zoom.className='';}
+    });
+    document.addEventListener('keydown',function(ev){
+      if(ev.key==='Escape'&&!zoom.hidden){zoom.hidden=true;zoom.className='';}
+    });
+  }
+  window.__photoHl={mark:mark};
+})();
+</script>
+<!-- /Sona photo-highlight update -->
 </body></html>
