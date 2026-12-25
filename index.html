@@ -4709,9 +4709,14 @@ body.cust .nb-toggle,body.sales .nb-toggle{display:none!important}
   async function mobileLogin(){
     var phone=norm10(gphone.value);
     if(!/^[6-9]\d{9}$/.test(phone)){gmsg.textContent='सही 10-digit mobile number डालिए।';gphone.focus();return;}
-    if(busy)return;busy=true;ggo.disabled=true;gmsg.textContent='Check kar rahe hain…';
+    if(busy)return;busy=true;ggo.disabled=true;gmsg.textContent='⏳ Check kar rahe hain… server se jawab ka intezaar hai.';ggo.classList.add('sona-spinning');
+    var retry=document.getElementById('sona-easy-retry');if(retry)retry.hidden=true;
     try{
-      var j=await call({op:'easylogin',phone:phone});
+      /* server jawab na de to screen kabhi atke nahi: 12 second me
+         purana naam/gaon wala rasta + dobara try button */
+      var j=await Promise.race([call({op:'easylogin',phone:phone}),
+        new Promise(function(_,rej){setTimeout(function(){
+          rej(Object.assign(new Error('timeout'),{code:'timeout'}))},12000)})]);
       if(j.status==='approved'||j.status==='pending'){
         /* approved = seedha order screen; pending = approval ka intezaar.
            Device token + prof isi phone par yaad rahega, dobara number nahi. */
@@ -4720,6 +4725,10 @@ body.cust .nb-toggle,body.sales .nb-toggle{display:none!important}
       }else if(j.status==='blocked'){
         try{localStorage.removeItem('skn-prof')}catch(e){}
         if(window.__gate)window.__gate.gshow('gblock');
+      }else if(j.status==='salesman'){
+        /* salesman ka login alag hai: mobile + apna password */
+        gmsg.textContent='Ye salesman ka number hai. Neeche "Owner / Salesman login" dabakar apna password daaliye.';
+        var lm=document.getElementById('lmob');if(lm)lm.value=phone;
       }else{ /* new number */
         showDetails('Ye number naya hai. Naam aur gaon bhar dijiye.');
       }
@@ -4727,17 +4736,48 @@ body.cust .nb-toggle,body.sales .nb-toggle{display:none!important}
       if(e&&e.code==='otp_required'){showDetails('OTP aayega — pehle naam aur gaon bhar dijiye.');}
       else if(e&&e.code==='busy'){gmsg.textContent='Bahut baar try ho gaya. Thodi der baad phir try kijiye.';}
       else if(e&&e.code==='need_details'){gmsg.textContent='सही 10-digit mobile number डालिए।';}
+      else if(e&&e.code==='timeout'){
+        showDetails('Server se jawab nahi aaya. Naam aur gaon bhar dijiye, ya dobara try kijiye.');
+        var rb=document.getElementById('sona-easy-retry');
+        if(!rb){rb=document.createElement('button');rb.type='button';rb.id='sona-easy-retry';
+          rb.textContent='Dobara try karo';
+          rb.onclick=function(){showMobile();mobileLogin()};
+          gform.appendChild(rb);}
+        rb.hidden=false;
+      }
       else{ /* purana backend (easylogin nahi) ya net band: purana form */
         showDetails('Naam aur gaon bhar dijiye, phir approval ke liye bhejte hain.');}
     }
-    busy=false;ggo.disabled=false;
+    busy=false;ggo.disabled=false;ggo.classList.remove('sona-spinning');
   }
   function detailsSubmit(){
     var name=gname.value.trim(),phone=norm10(gphone.value),town=gtown.value.trim();
     if(!name){gmsg.textContent='अपना नाम या दुकान का नाम लिखिए।';gname.focus();return;}
     if(!/^[6-9]\d{9}$/.test(phone)){gmsg.textContent='सही 10-digit mobile number डालिए।';gphone.focus();return;}
     var p={name:name,phone:phone,town:town};
-    saveProf(p);goCheck(p);   /* purani approval request (reqaccess) */
+    saveProf(p);
+    /* dabate hi pata chale: ghumta nishan + Bhej raha hoon, ho jaye to tick */
+    ggo.disabled=true;ggo.classList.add('sona-spinning');
+    ggo.textContent='Bhej raha hoon…';
+    gmsg.textContent='⏳ Approval bhej rahe hain…';
+    goCheck(p);   /* purani approval request (reqaccess) */
+    var waited=0,iv=setInterval(function(){
+      waited+=300;
+      var gw=document.getElementById('gwait'),gb=document.getElementById('gblock'),
+          gate=document.getElementById('gate');
+      if(gw&&!gw.hidden){
+        clearInterval(iv);ggo.disabled=false;ggo.classList.remove('sona-spinning');
+        ggo.textContent='Approval ke liye bhejo';
+        if(window.__saveNotify)window.__saveNotify.showText('Approval bhej diya gaya — malik ke approve karte hi order screen khulegi');
+      }else if((gb&&!gb.hidden)||(gate&&gate.hidden)){
+        clearInterval(iv);ggo.disabled=false;ggo.classList.remove('sona-spinning');
+        ggo.textContent='Approval ke liye bhejo';
+      }else if(waited>=20000){
+        clearInterval(iv);ggo.disabled=false;ggo.classList.remove('sona-spinning');
+        ggo.textContent='Approval ke liye bhejo';
+        gmsg.textContent='Server se jawab nahi aaya. Internet check karke phir "Approval ke liye bhejo" dabaiye.';
+      }
+    },300);
   }
   ggo.onclick=function(){if(stage==='mobile')mobileLogin();else detailsSubmit();};
   gphone.addEventListener('keydown',function(e){if(e.key==='Enter')ggo.click();});
@@ -4795,4 +4835,229 @@ body.cust .nb-toggle,body.sales .nb-toggle{display:none!important}
 })();
 </script>
 <!-- /Sona easy-login update -->
+<!-- Sona save-notification update (25 Dec 2026): har save par bada
+     tick "Save ho gaya", fail par laal cross + asli kaaran simple
+     Hindi me + "Phir try karo" button. Purana toast hi reuse hai. -->
+<style id="sona-save-style">
+#toast.sona-save-ok{background:#136b46!important;color:#fff!important;pointer-events:none}
+#toast.sona-save-bad{background:#a02020!important;color:#fff!important;pointer-events:auto}
+#toast .sona-save-retry{flex:none;background:#fff;color:#a02020;border:0;border-radius:999px;
+  padding:8px 14px;font-weight:800;cursor:pointer}
+#toast.sona-save-ok #ttext,#toast.sona-save-bad #ttext{font-size:17px}
+@keyframes sona-spin{to{transform:rotate(360deg)}}
+.sona-spinning{opacity:.75}
+#sona-waiting{position:fixed;z-index:31;left:50%;transform:translateX(-50%);
+  bottom:calc(env(safe-area-inset-bottom,0px) + 150px);background:#3b2412;color:#fff;
+  border-radius:999px;padding:9px 16px;font-weight:800;box-shadow:0 8px 24px #0006}
+.item{content-visibility:auto;contain-intrinsic-size:auto 180px}
+.sona-spinning::before{content:'◌ ';display:inline-block;animation:sona-spin .8s linear infinite}
+</style>
+<script id="sona-save-script">
+(function(){
+  'use strict';
+  var toastEl=document.getElementById('toast');
+  if(!toastEl||window.__saveNotify)return;
+  var retryBtn=document.createElement('button');
+  retryBtn.type='button';retryBtn.className='sona-save-retry';
+  retryBtn.textContent='Phir try karo';retryBtn.hidden=true;
+  toastEl.appendChild(retryBtn);
+  var lastRetry=null,hideTimer=0;
+  function show(kind,text,retry,ms){
+    clearTimeout(hideTimer);
+    toastEl.classList.remove('sona-save-ok','sona-save-bad');
+    toastEl.classList.add(kind==='ok'?'sona-save-ok':'sona-save-bad');
+    var img=document.getElementById('timg');if(img)img.hidden=true;
+    document.getElementById('ttext').textContent=(kind==='ok'?'✓ ':'✕ ')+text;
+    lastRetry=retry||null;retryBtn.hidden=!lastRetry;
+    toastEl.hidden=false;
+    hideTimer=setTimeout(function(){toastEl.hidden=true;retryBtn.hidden=true;lastRetry=null},ms||(kind==='ok'?3000:9000));
+  }
+  retryBtn.addEventListener('click',function(){
+    var r=lastRetry;toastEl.hidden=true;retryBtn.hidden=true;lastRetry=null;
+    if(r)try{r()}catch(e){}
+  });
+  function reason(raw){
+    var t=String(raw&&raw.code||raw&&raw.message||raw||'');
+    if(/duplicate_mobile|already belongs|pehle se.*save|dobara nahi/i.test(t))return 'Ye mobile/naam pehle se save hai, isliye dobara save nahi hua.';
+    if(/password_short|at least 6|kam se kam 6/i.test(t))return 'Password kam se kam 6 akshar ka rakho.';
+    if(/need_details|need_name|bad_mobile|sahi 10-digit|naam likho/i.test(t))return 'Naam ya mobile number sahi likho, phir save karo.';
+    if(/bad_owner_pw|wrong owner password/i.test(t))return 'Owner password galat hai.';
+    if(/forbidden|permission|view access/i.test(t))return 'Is login ko save karne ki permission nahi hai. Owner login se try karo.';
+    if(/locked|too many/i.test(t))return 'Bahut baar galat try hua. Thodi der baad phir try karo.';
+    if(/quota|storage is full/i.test(t))return 'Online storage bhar gaya hai. Purana data saaf karke phir try karo.';
+    if(/timeout/i.test(t))return 'Server se jawab aane me der ho gayi (server busy ho sakta hai). Phir try karo — dobara save hone se duplicate guard rok lega.';
+    if(/not_found/i.test(t))return 'Ye record server par nahi mila. Page refresh karke phir try karo.';
+    if(/invalid_argument/i.test(t))return 'Server ne ye save mana kar diya. Details check karke phir try karo.';
+    if(/not saved|save nahi|nahi hua|could not|fail/i.test(t))return 'Server tak save nahi pahuncha. Internet ya server busy ho sakta hai — phir try karo.';
+    return t||'Kuch gadbad ho gayi. Phir try karo.';
+  }
+  var FAIL=/not saved|save nahi|nahi hua|could not|fail|duplicate|already|belongs|pehle se save|galat|wrong|permission|kam se kam|sahi 10-digit|naam likho|check internet|try again/i;
+  var CONFIRM=/tap again|confirm|pakka|phir dabao|dobara dabao/i;
+  function msgTexts(){
+    var out=[];
+    ['note','smmsg','msg','emsg','sona-offer-msg','cfgmsg','npmsg','wamsg','locmsg','crnmsg'].forEach(function(id){
+      var e=document.getElementById(id);if(e)out.push(id+':'+e.textContent);
+    });
+    return out;
+  }
+  function changedFail(before){
+    var now=msgTexts();
+    for(var i=0;i<now.length;i++){
+      if(now[i]!==before[i]){
+        var txt=now[i].slice(now[i].indexOf(':')+1).trim();
+        if(txt&&FAIL.test(txt)&&!CONFIRM.test(txt))return txt;
+        if(txt&&CONFIRM.test(txt))return '__confirm__';
+      }
+    }
+    return '';
+  }
+  /* purana toast() success par hi bulaya jata hai: use bada tick banao */
+  try{
+    if(typeof toast==='function'){
+      var origToast=toast;
+      toast=function(text,photo){
+        origToast(text,photo);
+        toastEl.classList.remove('sona-save-bad');toastEl.classList.add('sona-save-ok');
+        retryBtn.hidden=true;lastRetry=null;
+      };
+    }
+  }catch(e){}
+  function wrapButton(btn,label){
+    if(!btn||btn.__sonaSaveWrap)return;
+    btn.__sonaSaveWrap=true;
+    var orig=btn.onclick;
+    btn.onclick=function(ev){
+      if(btn.__sonaBusy)return false;
+      var before=msgTexts(),oldText=btn.textContent;
+      btn.__sonaBusy=true;btn.disabled=true;btn.classList.add('sona-spinning');btn.textContent='Save ho raha hai…';
+      var done=function(err){
+        btn.__sonaBusy=false;btn.disabled=false;btn.classList.remove('sona-spinning');btn.textContent=oldText;
+        if(err){show('bad','Save nahi hua. '+reason(err),function(){btn.click()});return}
+        var f=changedFail(before);
+        if(f==='__confirm__')return;
+        if(f){show('bad','Save nahi hua. '+reason(f),function(){btn.click()});return}
+        show('ok',label+' save ho gaya');
+      };
+      var r;
+      try{r=orig?orig.call(btn,ev):undefined}catch(e){done(e);return false}
+      if(r&&typeof r.then==='function')return r.then(function(v){done(v===false?'not saved':null);return v},
+        function(e){done(e);throw e});
+      /* addEventListener wale handler (offer) promise nahi dete:
+         thoda ruk kar msg dekh lo */
+      setTimeout(function(){done(null)},1200);
+      return r;
+    };
+  }
+  var LABELS={smsave:'Salesman',padd:'Customer',cadd:'Company',locadd:'Location',
+    crnsave:'Company naam',esave:'Product',szsave:'Product',save:'Order',
+    cfgsave:'Setting',npsave:'Password',wsave:'WhatsApp setting',
+    'sona-offer-save':'Offer','sona-offer-add':'Offer photo'};
+  Object.keys(LABELS).forEach(function(id){wrapButton(document.getElementById(id),LABELS[id])});
+  /* dynamic save button: shade, party/product Save changes, rate */
+  document.addEventListener('click',function(ev){
+    var b=ev.target&&ev.target.closest?ev.target.closest('button'):null;
+    if(!b||b.__sonaSaveWrap||b.__sonaDyn)return;
+    var t=(b.textContent||'').trim();
+    var label=/shade save/i.test(t)?'Shade':/^save changes$/i.test(t)?'Changes':
+      /rate save|save rate/i.test(t)?'Rate':null;
+    if(!label)return;
+    b.__sonaDyn=true;
+    var before=msgTexts(),old=b.textContent;
+    b.disabled=true;b.classList.add('sona-spinning');b.textContent='Save ho raha hai…';
+    setTimeout(function(){
+      b.disabled=false;b.classList.remove('sona-spinning');b.textContent=old;b.__sonaDyn=false;
+      var f=changedFail(before);
+      if(f&&f!=='__confirm__')show('bad','Save nahi hua. '+reason(f),function(){b.click()});
+      else if(f!=='__confirm__')show('ok',label+' save ho gaya');
+    },1400);
+  },true);
+  /* rate khane me badlav apne aap save hota hai: fail na aaye to tick */
+  var rateTimer=0;
+  document.addEventListener('change',function(ev){
+    var i=ev.target;
+    if(!i||i.tagName!=='INPUT')return;
+    var lab=(i.getAttribute&&i.getAttribute('aria-label'))||'';
+    if(!/rate/i.test(lab)&&!(i.closest&&i.closest('.rate4')))return;
+    var before=msgTexts();
+    clearTimeout(rateTimer);
+    rateTimer=setTimeout(function(){
+      var f=changedFail(before);
+      if(f&&f!=='__confirm__')show('bad','Rate save nahi hua. '+reason(f),null);
+      else if(toastEl.hidden)show('ok','Rate save ho gaya');
+    },1600);
+  },true);
+  /* validation par save ruk jaye to bhi laal notification:
+     note/msg badalte hi fail wala text pakdo */
+  var lastBtn=null,obsBusy=false;
+  document.addEventListener('click',function(ev){
+    var b=ev.target&&ev.target.closest?ev.target.closest('button'):null;
+    if(b&&(LABELS[b.id]||/save/i.test(b.textContent||'')))lastBtn=b;
+  },true);
+  try{
+    var mo=new MutationObserver(function(){
+      if(obsBusy)return;
+      var els=['note','smmsg','emsg','sona-offer-msg'];
+      for(var i=0;i<els.length;i++){
+        var e=document.getElementById(els[i]);
+        if(e&&e.textContent&&FAIL.test(e.textContent)&&!CONFIRM.test(e.textContent)
+           &&document.getElementById('ttext').textContent.indexOf(reason(e.textContent))<0){
+          obsBusy=true;
+          show('bad','Save nahi hua. '+reason(e.textContent),
+            lastBtn?function(){lastBtn.click()}:null);
+          setTimeout(function(){obsBusy=false},500);
+          break;
+        }
+      }
+    });
+    ['note','smmsg','emsg','sona-offer-msg'].forEach(function(id){
+      var e=document.getElementById(id);
+      if(e)mo.observe(e,{childList:true,characterData:true,subtree:true});
+    });
+  }catch(e){}
+  /* har bade button par waiting timer: process chal raha hai pata chale */
+  var waitPill=document.createElement('div');waitPill.id='sona-waiting';
+  waitPill.hidden=true;document.body.appendChild(waitPill);
+  var waitIv=0,waitBtn=null;
+  function waitStop(){clearInterval(waitIv);waitPill.hidden=true;waitBtn=null}
+  function waitStart(btn){
+    waitStop();waitBtn=btn;var t0=Date.now();
+    var paint=function(){
+      var sec=Math.floor((Date.now()-t0)/1000);
+      waitPill.textContent='⏳ Process ho raha hai… '+sec+'s';
+      waitPill.hidden=false;
+      if(sec>=20)waitStop();
+    };
+    paint();waitIv=setInterval(function(){
+      paint();
+      if(waitBtn&&!waitBtn.disabled&&Date.now()-t0>2500)waitStop();
+    },500);
+  }
+  document.addEventListener('click',function(ev){
+    var b=ev.target&&ev.target.closest?ev.target.closest('button'):null;
+    if(!b||b.disabled)return;
+    var t=(b.textContent||'').trim();
+    if(LABELS[b.id]||/save|bhejo|approve|login|add|upload|import|delete|restore|apply|jodo|try karo/i.test(t))
+      waitStart(b);
+  },true);
+  try{new MutationObserver(function(){if(!toastEl.hidden)waitStop()})
+    .observe(toastEl,{attributes:true,attributeFilter:['hidden']})}catch(e){}
+  /* tez app: photo lazy load + card screen se bahar render na ho */
+  try{
+    var lazy=function(root){
+      (root.querySelectorAll?root.querySelectorAll('img'):[]).forEach(function(im){
+        if(!im.classList.contains('logo')&&im.id!=='glogo'){
+          im.loading='lazy';im.decoding='async';}
+      });
+    };
+    lazy(document);
+    new MutationObserver(function(ms){ms.forEach(function(m){
+      m.addedNodes.forEach(function(n){if(n.nodeType===1)lazy(n)});});})
+      .observe(document.body,{childList:true,subtree:true});
+  }catch(e){}
+  window.__saveNotify={showText:function(t){show('ok',t)},showOk:function(l){show('ok',l+' save ho gaya')},
+    showBad:function(r,retry){show('bad','Save nahi hua. '+reason(r),retry)},
+    reason:reason,wrapButton:wrapButton};
+})();
+</script>
+<!-- /Sona save-notification update -->
 </body></html>
