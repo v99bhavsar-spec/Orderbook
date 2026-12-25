@@ -3365,4 +3365,131 @@ body.cust #olist .item .info button.small,body.sales #olist .item .info button.s
 })();
 </script>
 <!-- /Sona full-audit update -->
+<!-- Sona recycle-bin update: Deleted items = Recycle Bin, permanent delete (backend op:'purge' chahiye) -->
+<style id="sona-recycle-bin">
+.rb-old{color:#b91c1c;font-weight:700}
+.rb-item{flex-wrap:wrap}
+.rb-perm{color:#b91c1c;border-color:#b91c1c}
+.rb-sum{font-weight:700}
+</style>
+<script id="sona-recycle-bin-script">
+(function(){
+  'use strict';
+  var DAY=864e5, OLD_DAYS=30;
+  var BADOP_MSG='Google script update chahiye — permanent delete abhi nahi hua. Item Recycle Bin me hi hai, kuch gaya nahi. Apps Script me purge wala hissa jodkar Deploy > New version karna padega.';
+  function daysOld(t){if(!t)return null;var d=Math.floor((Date.now()-Number(t))/DAY);return isNaN(d)?null:(d<0?0:d)}
+  function isOld(it){var d=daysOld(it&&it.d&&it.d._delAt);return d!==null&&d>OLD_DAYS}
+  function typeOf(it){
+    if(it.path.indexOf('/products/')>=0)return 'product';
+    var c=it.path.split('/')[0];
+    return {parties:'customer',orders:'order',companies:'company',locations:'location'}[c]||c;
+  }
+  function nameOf(it){return (it.d&&(it.d.orderNo||it.d.name))||it.path}
+  function photoId(d){
+    var u=d&&d.photo;if(!u||typeof u!=='string')return '';
+    var m=u.match(/\/d\/([\w-]+)|[?&]id=([\w-]+)/);
+    if(m)return m[1]||m[2];
+    if(u.indexOf('/_blob/')===0)return u.slice(7);
+    return '';
+  }
+  function isBadOp(e){return !!(e&&/bad_op|unknown|invalid_op|not.*support/i.test(String(e.code||e.message||'')))}
+  function ownerOnly(){return typeof ROLE==='undefined'||ROLE==='owner'}
+  async function purgeOne(it,pw){
+    var body={op:'purge',path:it.path,pw:pw};
+    var pid=photoId(it.d);if(pid)body.photoId=pid;
+    return call(body);
+  }
+  function errSay(e){
+    if(e&&e.code==='bad_owner_pw')return 'Galat owner password. Kuch delete nahi hua.';
+    if(isBadOp(e))return BADOP_MSG;
+    return 'Permanent delete nahi hua. Internet check karke phir try karo. Item Recycle Bin me hi hai.';
+  }
+  async function confirmPw(msg,label){
+    var r=await askPw(msg,false,label);
+    if(!r)return null;
+    var r2=await askPw('Aakhri baar pakka? Ye hamesha ke liye gayab ho jayega, Restore nahi hoga. Pakka hai to owner password phir dalo.',false,'Haan, permanent delete');
+    return r2?r2.pw:null;
+  }
+  async function permanentDelete(it){
+    if(!ownerOnly()){say('Sirf owner hi permanent delete kar sakta hai.');return false}
+    var name=nameOf(it);
+    var pw=await confirmPw('🗑 Permanent delete: "'+name+'" database aur photo समेत sabse gayab ho jayega. Ye wapas NAHI aayega. Pakka delete karna hai to owner password dalo.','Permanent delete');
+    if(!pw)return false;
+    try{
+      await purgeOne(it,pw);
+      say('Permanent delete ho gaya: '+name+' — database se bhi gayab.');
+      loadBin();return true;
+    }catch(e){say(errSay(e));return false}
+  }
+  var lastItems=[];
+  async function bulkOld(){
+    if(!ownerOnly()){say('Sirf owner hi permanent delete kar sakta hai.');return}
+    var old=lastItems.filter(isOld);
+    if(!old.length){say('30 din se purana koi item Recycle Bin me nahi hai.');return}
+    var pw=await confirmPw('🗑 30 din se purane '+old.length+' item permanent delete honge — database aur photo समेत sabse gayab, wapas nahi aayenge. Pakka hai to owner password dalo.','Sab permanent delete');
+    if(!pw)return;
+    var ok=0,fail=0,badop=false;
+    for(var i=0;i<old.length;i++){
+      try{await purgeOne(old[i],pw);ok++}
+      catch(e){fail++;if(isBadOp(e)){badop=true;break}if(e&&e.code==='bad_owner_pw')break}
+    }
+    say(badop?BADOP_MSG:('Permanent delete: '+ok+' ho gaye'+(fail?', '+fail+' nahi hue (bin me hi hain)':'')+'.'));
+    loadBin();
+  }
+  async function loadBin(){
+    var box=$('dellist');if(!box)return;
+    if(!ownerOnly()){box.replaceChildren(el('p',{className:'mut',textContent:'Recycle Bin sirf owner ke liye hai.'}));return}
+    box.replaceChildren(el('p',{className:'mut',textContent:'Loading…'}));
+    var items=[];
+    try{
+      var cols=['parties','orders','companies','locations'].concat((typeof companies!=='undefined'?companies:[]).map(function(c){return 'companies/'+c.id+'/products'}));
+      for(var i=0;i<cols.length;i++){
+        var j=await call({op:'list',col:cols[i],deleted:true});
+        (j.docs||[]).forEach(function(d){items.push({path:cols[i]+'/'+d.id,d:d.data||{}})});
+      }
+    }catch(e){box.replaceChildren(el('p',{textContent:'Recycle Bin load nahi hua. Internet check karo.'}));return}
+    items.sort(function(a,b){return (a.d._delAt||0)-(b.d._delAt||0)});
+    lastItems=items;
+    var oldCount=items.filter(isOld).length;
+    var kids=[];
+    if(!items.length){
+      kids.push(el('p',{className:'mut',textContent:'Recycle Bin khaali hai. Delete ki hui cheez yahan dikhegi.'}));
+    }else{
+      kids.push(el('p',{className:'rb-sum',textContent:'Recycle Bin me '+items.length+' item hain'+(oldCount?' · '+oldCount+' item 30 din se purane hain':'')+'.'}));
+      kids.push(el('button',{className:'rb-perm',textContent:'🗑 30 din se purane sab permanent delete karo ('+oldCount+')',onclick:bulkOld}));
+      items.forEach(function(it){
+        var d=daysOld(it.d._delAt),old=isOld(it);
+        var label=typeOf(it)+' · '+nameOf(it)+' · delete: '+fmtDT(it.d._delAt)
+          +(d===null?'':' · '+(d===0?'aaj delete hua':d+' din pehle'))
+          +(it.d._delWhy?' · '+it.d._delWhy:'');
+        var span=el('span',{textContent:label});
+        if(old)span.append(el('span',{className:'rb-old',textContent:' ⚠ 30 din ho gaye'}));
+        var restore=el('button',{textContent:'Restore',onclick:async function(){
+          var r=await askPw('Restore this item? Enter the owner password.');if(!r)return;
+          try{await call({op:'restore',path:it.path,pw:r.pw});loadBin();
+            if(typeof refresh==='function'){refresh('parties').catch(function(){});refresh('orders').catch(function(){});refresh('companies').catch(function(){})}
+          }catch(e){say(e.code==='bad_owner_pw'?'Wrong owner password.':'Could not restore.')}
+        }});
+        var perm=el('button',{className:'rb-perm',textContent:'🗑 Permanent delete',onclick:function(){permanentDelete(it)}});
+        kids.push(el('div',{className:'line rb-item'},span,restore,perm));
+      });
+    }
+    box.replaceChildren.apply(box,kids);
+  }
+  /* Section ka naam + samjhaya hua text badlo */
+  var heads=document.querySelectorAll('#v-settings h2');
+  heads.forEach(function(h){
+    if(/Deleted items and audit log/.test(h.textContent)){
+      h.textContent='♻️ Recycle Bin (Deleted items) aur audit log';
+      var p=h.nextElementSibling;
+      if(p)p.textContent='Delete ki hui cheez pehle Recycle Bin me jaati hai — 30 din tak yahan padi rehti hai. Restore dabane se wapas aa jayegi. Permanent delete dabane se database aur photo समेत sabse gayab ho jayegi, phir wapas nahi aayegi. Delete ke liye owner password lagta hai aur audit log me likha jata hai.';
+    }
+  });
+  var dl=$('delload');
+  if(dl){dl.textContent='♻️ Recycle Bin dekho';dl.onclick=loadBin}
+  window.__rb={daysOld:daysOld,isOld:isOld,photoId:photoId,isBadOp:isBadOp,loadBin:loadBin,permanentDelete:permanentDelete,bulkOld:bulkOld,purgeOne:purgeOne,
+    get items(){return lastItems}};
+})();
+</script>
+<!-- /Sona recycle-bin update -->
 </body></html>
