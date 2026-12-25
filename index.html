@@ -447,7 +447,7 @@ $('ophoto').onchange=async()=>{const files=[...$('ophoto').files],at=cid;$('opho
   say('');toast(`${done} photo saved`);$('osearch').value='';render();document.querySelector(`#olist [data-k="${last}"]`)?.scrollIntoView({block:'center'})};
 
 let armedRate=0;
-$('bapply').onclick=async()=>{const off=$('boff').value.trim(),c=cid,list=products.filter(p=>match('csearch',p.name||'',p.mrp||'')&&num(p.mrp)),b=$('bapply');
+$('bapply').onclick=async()=>{const off=$('boff').value.trim(),c=cid,list=products.filter(p=>match('csearch',p.name||'',p.mrp||'',(p.shades||[]).map(function(x){return x&&x.name||x||''}).join(' '))&&num(p.mrp)),b=$('bapply');
   if(off===''||!(num(off)<100))return $('bmsg').textContent='Type a % first, for example 35.';if(!list.length)return $('bmsg').textContent='None of these products has an MRP yet.';
   if(Date.now()-armedRate>4000){armedRate=Date.now();return $('bmsg').textContent=`Tap the button again: ${list.length} products will get ${num(off)}% less than MRP.`}
   armedRate=0;b.disabled=true;let done=0;for(const p of list){$('bmsg').textContent=`Filling ${done+1} of ${list.length}…`;if(!await saveProduct(c,p,{off}))break;done++}
@@ -608,8 +608,8 @@ function render(){ensureRates();const cs=[...companies].sort((a,b)=>a.name.local
   for(const id of ['ocompany','ccompany'])options($(id),cs,cs.length?`Choose company (${cs.length})`:'Add a company in the Companies tab',cid,c=>c.name);
   $('cbox').hidden=!company(cid);if(company(cid))put($('cpct'),company(cid).pct),put($('crn'),company(cid).name);
   const wait=cid&&!loaded.products;
-  if(!$('v-order').hidden)sync($('olist'),groupRows(products.filter(p=>match('osearch',p.name||'',p.mrp||''))),r=>r.members?orderGroup(r):orderCard(r));
-  if(!$('v-companies').hidden)sync($('clist'),groupRows(products.filter(p=>match('csearch',p.name||'',p.mrp||''))),r=>r.members?adminGroup(r):adminCard(r));
+  if(!$('v-order').hidden)sync($('olist'),groupRows(products.filter(p=>match('osearch',p.name||'',p.mrp||'',(p.shades||[]).map(function(x){return x&&x.name||x||''}).join(' ')))),r=>r.members?orderGroup(r):orderCard(r));
+  if(!$('v-companies').hidden)sync($('clist'),groupRows(products.filter(p=>match('csearch',p.name||'',p.mrp||'',(p.shades||[]).map(function(x){return x&&x.name||x||''}).join(' ')))),r=>r.members?adminGroup(r):adminCard(r));
   $('oempty').textContent=!cid?'Choose a company to see its products.':wait?'Loading products…':products.length?'':'No products yet. Add them in the Companies tab.';
   $('cempty').textContent=wait?'Loading products…':products.length?`${products.length} products`:'No products yet. Choose the company PDF above.';
   const pf=ps.filter(p=>match('psearch',p.name,p.town||'',p.phone||''));sync($('plist'),pf,partyCard);$('pempty').textContent=pf.length?'':loaded.parties?'No parties found.':'Loading…';
@@ -2400,7 +2400,7 @@ body.cust .ctype-lab,body.cust .ctype-btn,body.cust .ctype-box{display:none!impo
               m.textContent=c.name+': photo update '+(upd+1)+'…';
               var u2='';try{var b2=await (await fetch(p.photo)).blob();u2=(await assets.upload(b2)).url}catch(e){}
               if(u2){for(var di=0;di<have.get(key).length;di++)
-                await db.collection('companies/'+cid2+'/products').doc(have.get(key)[di]).update({photo:u2});
+                await db.collection('companies/'+cid2+'/products').doc(have.get(key)[di]).update(p.shades&&window.__shade?{photo:u2,shades:window.__shade.normShades(p.shades)}:{photo:u2});
                 upd++;continue}
               fail++;continue;
             }
@@ -2411,6 +2411,7 @@ body.cust .ctype-lab,body.cust .ctype-btn,body.cust .ctype-box{display:none!impo
           var nd={name:p.name,mrp:p.mrp,off:p.off,rate:p.rate,rates:normRates(p),set:p.set,scheme:p.scheme,photo:url,at:Date.now()+(seq++)};
           if(p.grp)nd.grp=p.grp;if(p.base)nd.base=p.base;if(p.size)nd.size=p.size;
           if(p.hidden===true||p.hidden==='true')nd.hidden=true;
+          if(p.shades&&window.__shade)nd.shades=window.__shade.normShades(p.shades);
           await db.collection('companies/'+cid2+'/products').doc().set(nd);
           have.set(key,[1]);np++;
         }
@@ -3639,7 +3640,7 @@ body.cust #olist .item .info button.small,body.sales #olist .item .info button.s
 .sona-offer-strip{position:relative;height:44px;min-height:44px;color:#fff;border-radius:10px;overflow:hidden;display:flex;align-items:center;box-shadow:0 3px 12px rgba(124,58,237,.45);background:linear-gradient(90deg,#1d4ed8,#7c3aed,#db2777,#ea580c,#1d4ed8);background-size:300% 100%;animation:sona-offer-bg 9s linear infinite}
 .sona-offer-strip[hidden]{display:none}
 .sona-offer-strip.sona-offer-top{position:absolute;top:0;left:0;right:0;border-radius:0;z-index:5}
-.sona-offer-strip.sona-offer-hasphoto{height:54px;min-height:54px}
+.sona-offer-strip.sona-offer-hasphoto{height:90px;min-height:90px}
 .sona-offer-strip.sona-theme-winter{background:linear-gradient(90deg,#1d4ed8,#7c3aed,#db2777,#ea580c,#1d4ed8);background-size:300% 100%}
 .sona-offer-strip.sona-theme-monsoon{background:linear-gradient(90deg,#0369a1,#0891b2,#059669,#0284c7,#0369a1);background-size:300% 100%;box-shadow:0 3px 12px rgba(3,105,161,.45)}
 .sona-offer-strip.sona-theme-multicolour{background:linear-gradient(90deg,#dc2626,#ea580c,#eab308,#16a34a,#2563eb,#7c3aed,#dc2626);background-size:300% 100%;box-shadow:0 3px 12px rgba(219,39,119,.45)}
@@ -3653,11 +3654,11 @@ body.cust #olist .item .info button.small,body.sales #olist .item .info button.s
 .sona-offer-track{position:relative;z-index:1;display:inline-flex;align-items:center;white-space:nowrap;will-change:transform;animation-name:sona-offer-scroll;animation-timing-function:linear;animation-iteration-count:infinite}
 .sona-offer-half{display:inline-flex;align-items:center;white-space:nowrap}
 .sona-offer-track span.sona-offer-text{padding-right:12px;font-size:17px;font-weight:800;letter-spacing:.2px;line-height:44px;text-shadow:0 1px 3px rgba(0,0,0,.55),0 0 8px rgba(0,0,0,.25)}
-.sona-offer-item{display:inline-flex;align-items:center;gap:8px;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.45);border-radius:999px;padding:4px 14px 4px 4px;margin-right:14px;cursor:pointer;color:#fff;font:inherit}
-.sona-offer-item img{width:40px;height:40px;border-radius:50%;object-fit:cover;background:#fff;border:2px solid #fff;flex:none}
-.sona-offer-item .sona-offer-nophoto{width:40px;height:40px;border-radius:50%;background:#fff;color:#9a3412;display:inline-flex;align-items:center;justify-content:center;font-size:20px;flex:none}
-.sona-offer-item .sona-offer-pname{font-size:15px;font-weight:800;max-width:220px;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 3px rgba(0,0,0,.55)}
-.sona-offer-item .sona-offer-tag{background:#fde047;color:#b91c1c;font-size:14px;font-weight:900;border-radius:999px;padding:3px 10px;transform:rotate(-3deg);box-shadow:0 2px 6px rgba(0,0,0,.35);white-space:nowrap}
+.sona-offer-item{display:inline-flex;align-items:center;background:none;border:0;padding:6px 10px 12px;margin-right:10px;cursor:pointer;color:#fff;font:inherit}
+.sona-offer-item .sona-offer-photowrap{position:relative;display:inline-block;flex:none}
+.sona-offer-item img{width:68px;height:68px;border-radius:16px;object-fit:cover;background:#fff;border:3px solid #fff;flex:none;display:block;box-shadow:0 3px 10px rgba(0,0,0,.35)}
+.sona-offer-item .sona-offer-nophoto{width:68px;height:68px;border-radius:16px;background:#fff;color:#9a3412;display:inline-flex;align-items:center;justify-content:center;font-size:34px;flex:none;border:3px solid #fff}
+.sona-offer-item .sona-offer-tag{position:absolute;left:50%;bottom:-9px;transform:translateX(-50%) rotate(-4deg);background:#fde047;color:#b91c1c;font-size:13px;font-weight:900;border:2px solid #fff;border-radius:999px;padding:3px 10px;box-shadow:0 3px 8px rgba(0,0,0,.45);white-space:nowrap;z-index:2}
 .sona-offer-strip:hover .sona-offer-track,.sona-offer-strip:active .sona-offer-track{animation-play-state:paused}
 @keyframes sona-offer-scroll{from{transform:translateX(0)}to{transform:translateX(-50%)}}
 @media (prefers-reduced-motion:reduce){.sona-offer-track{animation:none}.sona-offer-strip{animation:none}.sona-offer-strip::before{animation:none}}
@@ -3770,20 +3771,21 @@ body.cust #olist .item .info button.small,body.sales #olist .item .info button.s
     b.type='button';b.className='sona-offer-item';
     b.setAttribute('data-cid',it.cid);b.setAttribute('data-pid',it.pid);
     b.setAttribute('aria-label',name+' offer '+(it.tag||''));
+    b.title=name;
+    var wrap=document.createElement('span');wrap.className='sona-offer-photowrap';
     if(photo){
       var img=document.createElement('img');
-      img.src=photo;img.alt='';img.loading='lazy';
-      b.appendChild(img);
+      img.src=photo;img.alt=name;img.loading='lazy';
+      wrap.appendChild(img);
     }else{
       var ph=document.createElement('span');ph.className='sona-offer-nophoto';ph.textContent='🎁';
-      b.appendChild(ph);
+      wrap.appendChild(ph);
     }
-    var nm=document.createElement('span');nm.className='sona-offer-pname';nm.textContent=name;
-    b.appendChild(nm);
     if(it.tag){
       var tg=document.createElement('span');tg.className='sona-offer-tag';tg.textContent=it.tag;
-      b.appendChild(tg);
+      wrap.appendChild(tg);
     }
+    b.appendChild(wrap);
     b.addEventListener('click',function(){openProduct(it)});
     return b;
   }
@@ -3885,7 +3887,7 @@ body.cust #olist .item .info button.small,body.sales #olist .item .info button.s
       if(!has){s.strip.hidden=true;return}
       s.track.appendChild(halfNode(false));
       s.track.appendChild(halfNode(true));
-      var dur=Math.max(14,Math.min(80,joined(current).length*0.35+vis.length*7));
+      var dur=Math.max(14,Math.min(80,joined(current).length*0.35+vis.length*9));
       s.track.style.animationDuration=dur+'s';
       s.strip.hidden=false;
     });
@@ -4310,4 +4312,297 @@ body.cust .nb-toggle,body.sales .nb-toggle{display:none!important}
 })();
 </script>
 <!-- /Sona NEW-tag + bestseller update -->
+<!-- Sona shade-wise order update: makeup item EK card, upar ek photo,
+     neeche har shade ki alag patti (rang box + shade naam/number +
+     minus-plus qty). Cart/order list me har shade line par colour box +
+     naam/number + quantity; WhatsApp/PDF copy me har shade ka
+     number/naam aur quantity alag line me. Bina shade wala product
+     bilkul pehle jaisa. Is block ko hatane se feature band ho jayega. -->
+<style id="sona-shade-style">
+.shade-box{display:grid;gap:6px;margin-top:8px}
+.shade-head{font-weight:700;font-size:15px}
+.shade-row{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:12px;padding:6px 8px;background:var(--bg)}
+.shade-row.on{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
+.shade-col{width:34px;height:34px;min-width:34px;border-radius:9px;border:2px solid rgba(0,0,0,.25)}
+.shade-name{flex:1;font-weight:700;font-size:16px;word-break:break-word}
+.shade-qty{display:flex;align-items:center;gap:4px}
+.shade-qty button{width:40px;height:40px;font-size:20px;font-weight:700;border-radius:10px}
+.shade-qty input{width:52px;height:40px;text-align:center;font-size:17px;font-weight:700}
+.shade-admin textarea{width:100%;font:inherit;color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:8px;resize:vertical}
+.cart-shade{display:flex;align-items:center;gap:8px;margin:3px 0 3px 14px;font-size:15px}
+.cart-shade .shade-col{width:22px;height:22px;min-width:22px;border-radius:6px}
+</style>
+<script id="sona-shade-script">
+(function(){
+  'use strict';
+  function role(){return typeof ROLE==='undefined'?'owner':ROLE}
+  function cleanColor(c){
+    c=String(c||'').trim();
+    if(/^#[0-9a-fA-F]{6}$/.test(c)||/^#[0-9a-fA-F]{3}$/.test(c))return c.toLowerCase();
+    return '#cccccc';
+  }
+  /* shades: [{name,color}] — string aaye to "NAAM #rang" parse karo.
+     Naam CAPITAL me save hoga (baaki naamo jaisa niyam). */
+  function normShades(src){
+    var out=[],seen={};
+    if(!Array.isArray(src))return out;
+    src.forEach(function(s){
+      var name='',color='';
+      if(s&&typeof s==='object'){name=String(s.name||s.shade||'');color=s.color||s.colour||''}
+      else{
+        var t=String(s||'').trim();
+        var m=t.match(/(#[0-9a-fA-F]{3,6})\s*$/);
+        if(m){color=m[1];t=t.slice(0,m.index)}
+        name=t.replace(/[|,\s]+$/,'');
+      }
+      name=name.trim().toUpperCase();
+      if(!name||seen[name])return;
+      seen[name]=1;
+      out.push({name:name,color:cleanColor(color)});
+    });
+    return out.slice(0,60);
+  }
+  function parseShadeText(txt){
+    return normShades(String(txt||'').split(/\n+/).map(function(l){return l.trim()}).filter(Boolean));
+  }
+  function shadeText(shades){
+    return normShades(shades).map(function(s){return s.name+' '+s.color}).join('\n');
+  }
+  function shadesOf(p){return normShades(p&&p.shades)}
+  function lineShades(l){return (l&&Array.isArray(l.shades))?l.shades.filter(function(s){return num(s.qty)>0}):[]}
+
+  /* cart line par shade qty rakho; line.qty = sab shade ka total,
+     isliye purana calc/total/save/rate sab waisa hi chalta hai */
+  function ensureLine(p){
+    var l=cart.lines[p.id];
+    if(!l){l=lineFor(p);cart.lines[p.id]=l}
+    if(window.__rates4){l.rates=window.__rates4.normRates(p);l.base=p.rate===null||p.rate===undefined?'':String(p.rate);window.__rates4.repriceLine(l)}
+    if(!Array.isArray(l.shades))l.shades=[];
+    return l;
+  }
+  function setShadeQty(p,shade,qty){
+    var l=ensureLine(p),found=null;
+    l.shades.forEach(function(s){if(s.name===shade.name)found=s});
+    if(!found){found={name:shade.name,color:shade.color,qty:0};l.shades.push(found)}
+    found.color=shade.color;
+    found.qty=Math.max(0,Math.floor(num(qty)));
+    l.shades=l.shades.filter(function(s){return num(s.qty)>0});
+    l.qty=l.shades.reduce(function(t,s){return t+num(s.qty)},0);
+    keep();totals();
+    return l;
+  }
+  function shadeQtyOf(p,name){
+    var l=cart.lines[p.id];if(!l||!Array.isArray(l.shades))return 0;
+    var f=l.shades.find(function(s){return s.name===name});
+    return f?num(f.qty):0;
+  }
+
+  /* ---------- order card: shade patti ---------- */
+  if(typeof orderCard==='function'){
+    var origOrderCard=orderCard;
+    orderCard=function(p){
+      var n=origOrderCard(p),cur=p,sig='';
+      var box=el('div',{className:'shade-box'});
+      var ctl=n.querySelector('.ctl');
+      if(ctl&&ctl.after)ctl.after(box);else n.append(box);
+      var origUpd=n.upd;
+      n.upd=function(r){
+        cur=r;origUpd(r);
+        var shades=shadesOf(r);
+        var qtyCtl=n.querySelector('.ctl .qty');
+        if(qtyCtl)qtyCtl.style.display=shades.length?'none':'';
+        box.hidden=!shades.length;
+        if(!shades.length){sig='';box.replaceChildren();return}
+        var s=JSON.stringify(shades);
+        if(s!==sig){
+          sig=s;
+          box.replaceChildren(el('div',{className:'shade-head',textContent:'🎨 Shade chuno — har shade ke piece alag'}));
+          shades.forEach(function(sh){
+            var inp=el('input',{inputMode:'numeric',placeholder:'0',ariaLabel:'Quantity '+sh.name});
+            var row=el('div',{className:'shade-row'},
+              el('span',{className:'shade-col',title:sh.name}),
+              el('span',{className:'shade-name',textContent:sh.name}),
+              el('div',{className:'shade-qty'},
+                el('button',{type:'button',textContent:'−',ariaLabel:'Less '+sh.name,onclick:function(){step(-1)}}),
+                inp,
+                el('button',{type:'button',textContent:'+',ariaLabel:'More '+sh.name,onclick:function(){step(1)}})));
+            row.querySelector('.shade-col').style.background=sh.color;
+            row.dataset.shade=sh.name;
+            function paint(){
+              var q=shadeQtyOf(cur,sh.name);
+              if(document.activeElement!==inp)inp.value=q||'';
+              row.classList.toggle('on',q>0);
+              var l=cart.lines[cur.id];
+              var amt=n.querySelector('.amt');
+              if(amt&&l)amt.textContent=rs(calc(l).net);
+              n.classList.toggle('on',!!(l&&num(l.qty)>0));
+            }
+            function step(d){
+              var q=Math.max(0,shadeQtyOf(cur,sh.name)+d);
+              setShadeQty(cur,sh,q);inp.value=q||'';paint();
+            }
+            inp.oninput=function(){setShadeQty(cur,sh,inp.value);paint()};
+            row._paint=paint;
+            box.append(row);
+          });
+        }
+        [].forEach.call(box.querySelectorAll('.shade-row'),function(row){if(row._paint)row._paint()});
+      };
+      return n;
+    };
+  }
+
+  /* ---------- cart / order list: har shade line par colour + naam/number + qty ---------- */
+  if(typeof totals==='function'){
+    var origTotals=totals;
+    totals=function(){
+      origTotals();
+      var ls=chosen(),box=$('cartlist');
+      if(!box||!ls.some(function(l){return lineShades(l).length}))return;
+      box.replaceChildren.apply(box,ls.map(function(l){
+        var main=el('div',{className:'line'},
+          el('span',{},(l.company||'')+' · '+(l.name||'Product')+' · '+l.qty+' set · '+rs(calc(l).net)+' · @ ₹'+(l.rate||'-')),
+          el('button',{textContent:'Remove',onclick:function(){
+            delete cart.lines[l.pid];keep();$('olist').replaceChildren();render();
+          }}));
+        var wrap=el('div',{},main);
+        lineShades(l).forEach(function(s){
+          var c=el('span',{className:'shade-col',title:s.name});
+          c.style.background=cleanColor(s.color);
+          wrap.append(el('div',{className:'cart-shade'},c,
+            el('span',{},'Shade '+s.name+' — '+num(s.qty)+' pcs')));
+        });
+        return wrap;
+      }));
+    };
+  }
+
+  /* ---------- WhatsApp copy: har shade ka number/naam + quantity alag line ---------- */
+  if(typeof text==='function'){
+    text=function(o,ls){
+      var t0=o.at?new Date(o.at).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'}):'';
+      var L=['*ORDER: Sri Krishna Nx and Beauty Palace*',o.orderNo?'Order No: '+o.orderNo:'',
+        'Customer: '+(o.custName||o.party)+(o.town?', '+o.town:''),
+        (o.custMobile||o.phone)?'Mobile: '+(o.custMobile||o.phone):'',
+        o.cid?'Customer ID: '+o.cid:'',
+        o.sid&&o.sid!=='LEGACY'?'Salesman: '+o.sname+' ('+o.sid+')':'',
+        o.sloc?'Location: '+o.sloc:'',
+        'Date: '+o.date+(t0?' '+t0:'')].filter(Boolean);
+      var last='';
+      ls.slice().sort(function(a,b){return String(a.company||'').localeCompare(String(b.company||''))})
+        .forEach(function(l,n){
+          var c=calc(l);
+          if(l.company!==last){last=l.company;L.push('','*'+last+'*')}
+          L.push((n+1)+'. '+(l.name||'Product')+(l.mrp?' (MRP '+l.mrp+')':''));
+          lineShades(l).forEach(function(s){
+            L.push('   🎨 Shade '+s.name+' — '+num(s.qty)+' pcs');
+          });
+          L.push('   '+l.qty+' set × '+(num(l.set)||1)+' = '+c.pcs+' pcs @ '+rs(num(l.rate))+(c.p?' less '+c.p+'%':''));
+          if(l.scheme)L.push('   Scheme: '+l.scheme);
+          L.push('   '+rs(c.net));
+        });
+      var t=total(ls);
+      L.push('','Total: '+t.sets+' set, '+t.pcs+' pcs','*Net amount: '+rs(t.net)+'*');
+      return L.join('\n');
+    };
+  }
+
+  /* ---------- PDF copy: shade-wise line (product — Shade NAAM, qty) ---------- */
+  if(typeof savePdf==='function'){
+    var origSavePdf=savePdf;
+    savePdf=function(o){
+      if(!o||!Array.isArray(o.lines)||!o.lines.some(function(l){return lineShades(l).length}))
+        return origSavePdf(o);
+      var lines=[];
+      o.lines.forEach(function(l){
+        var sh=lineShades(l);
+        if(!sh.length){lines.push(l);return}
+        sh.forEach(function(s){
+          lines.push(Object.assign({},l,{
+            name:(l.name||'Product')+' — Shade '+s.name,
+            qty:num(s.qty),shades:undefined
+          }));
+        });
+      });
+      return origSavePdf(Object.assign({},o,{lines:lines}));
+    };
+  }
+
+  /* ---------- owner: shade jodna (Companies card) ---------- */
+  function shadeAdminBox(getCur,onSave){
+    var ta=el('textarea',{rows:4,placeholder:'Ek line me ek shade — jaise:\nBFF! #c94f6d\nDATE NIGHT #8e2a3c'});
+    ta.setAttribute('aria-label','Shades, ek line me ek');
+    var msg=el('p',{className:'mut'});
+    var btn=el('button',{type:'button',className:'fill',textContent:'🎨 Shade save karo',onclick:function(){
+      if(role()!=='owner'){msg.textContent='Shade sirf owner badal sakta hai.';return}
+      var shades=parseShadeText(ta.value);
+      ta.value=shadeText(shades);
+      Promise.resolve(onSave(shades)).then(function(ok){
+        msg.textContent=ok===false?'Shade save nahi hua. Internet check karo.':
+          (shades.length?shades.length+' shade save ho gaye.':'Shade hata diye — product normal ho gaya.');
+      });
+    }});
+    var box=el('div',{className:'shade-admin rate4'},
+      el('h3',{textContent:'🎨 Shades (makeup / colour wala product)'}),
+      el('p',{className:'mut',textContent:'Ek line me ek shade: shade ka naam/number aur uska rang (# wala code). Khali chhodo to product bina shade ka rahega.'}),
+      ta,btn,msg);
+    box._ta=ta;
+    box._fill=function(p){if(document.activeElement!==ta)ta.value=shadeText(shadesOf(p))};
+    return box;
+  }
+  if(typeof adminCard==='function'){
+    var origAdminCard=adminCard;
+    adminCard=function(p){
+      var n=origAdminCard(p),cur=p;
+      var box=shadeAdminBox(function(){return cur},function(shades){
+        return saveProduct(cid,cur,{shades:shades});
+      });
+      if(role()!=='owner')box.hidden=true;
+      n.append(box);
+      var origUpd=n.upd;
+      n.upd=function(r){cur=r;origUpd(r);box._fill(r)};
+      return n;
+    };
+  }
+
+  /* ---------- owner: shade jodna (Edit product modal) ---------- */
+  var editBox=null,editTa=null;
+  (function buildEditShades(){
+    var saveBtn=$('esave');
+    if(!saveBtn||!saveBtn.closest('.row'))return;
+    editBox=shadeAdminBox(null,function(){return true});
+    editTa=editBox._ta;
+    editBox.querySelector('button').hidden=true;
+    saveBtn.closest('.row').before(editBox);
+  })();
+  if(typeof openEdit==='function'&&editTa){
+    var origOpenEdit=openEdit;
+    openEdit=function(p){
+      origOpenEdit(p);
+      if(editBox)editBox.hidden=role()!=='owner';
+      editTa.value=shadeText(shadesOf(p));
+      editTa.dataset.forId=p.id||'';
+    };
+  }
+  (function wrapEditSave(){
+    var saveBtn=$('esave');
+    if(!saveBtn||typeof saveBtn.onclick!=='function'||!editTa)return;
+    var orig=saveBtn.onclick;
+    saveBtn.onclick=async function(ev){
+      var e=(typeof ed!=='undefined')?ed:null;
+      var shades=parseShadeText(editTa.value);
+      var r=await orig.call(this,ev);
+      if(e&&e.id&&db&&role()==='owner'){
+        try{await db.doc('companies/'+e.cid+'/products/'+e.id).update({shades:shades})}catch(x){}
+      }
+      return r;
+    };
+  })();
+
+  window.__shade={normShades:normShades,parseShadeText:parseShadeText,
+    shadeText:shadeText,shadesOf:shadesOf,setShadeQty:setShadeQty,
+    shadeQtyOf:shadeQtyOf,lineShades:lineShades};
+})();
+</script>
+<!-- /Sona shade-wise order update -->
 </body></html>
