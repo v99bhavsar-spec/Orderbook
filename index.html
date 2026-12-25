@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="hi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#9a3412">
+<html lang="hi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#9a3412"><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-192.png"><meta name="mobile-web-app-capable" content="yes">
 <style>body.sales [data-v=companies],body.sales [data-v=settings],body.sales .own,body.sales label:has(#ophoto){display:none!important}:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]{display:none!important}</style>
 <style>
 body.cust [data-v=companies],body.cust [data-v=parties],body.cust [data-v=orders],body.cust [data-v=settings],body.cust [data-v=customers],body.cust .own,body.cust label:has(#ophoto),body.cust label:has(#oparty),body.sales [data-v=customers]{display:none!important}
@@ -3502,6 +3502,11 @@ body.cust #olist .item .info button.small,body.sales #olist .item .info button.s
 #sona-install-card ol{margin:6px 0 10px;padding-left:22px}
 #sona-install-card .sona-install-sub{font-weight:700;margin-top:10px}
 #sona-install-close{width:100%;padding:11px;border:0;border-radius:10px;background:#9a3412;color:#fff;font-size:16px;font-weight:700;cursor:pointer}
+#sona-install-card{position:relative;max-height:92vh;overflow:auto}
+#sona-install-x{position:absolute;top:8px;right:8px;width:38px;height:38px;border:0;border-radius:50%;background:#f3f4f6;color:#333;font-size:18px;font-weight:700;cursor:pointer;line-height:1}
+#sona-install-go{width:100%;padding:15px;border:0;border-radius:12px;background:#16a34a;color:#fff;font-size:19px;font-weight:800;cursor:pointer;margin:12px 0 4px;box-shadow:0 4px 14px rgba(22,163,74,.4)}
+#sona-install-close{background:#f3f4f6;color:#333;margin-top:8px}
+#sona-install-steps.sona-install-flash{outline:3px solid #16a34a;border-radius:10px}
 </style>
 <script id="sona-install-script">
 (function(){
@@ -3519,6 +3524,17 @@ body.cust #olist .item .info button.small,body.sales #olist .item .info button.s
     if(/android/i.test(ua))return 'android';
     return 'other';
   }
+  // WhatsApp/Facebook/Instagram ke andar wala browser install nahi karne deta.
+  function inAppBrowser(){
+    var ua=(window.navigator&&window.navigator.userAgent)||'';
+    return /WhatsApp|FBAN|FBAV|FB_IAB|Instagram|Messenger|Line\/|MicroMessenger/i.test(ua);
+  }
+  function chromeIntentUrl(){
+    try{
+      var u=new URL(window.location.href);
+      return 'intent://'+u.host+u.pathname+u.search+'#Intent;scheme=https;package=com.android.chrome;end';
+    }catch(e){return ''}
+  }
   var btn=document.createElement('button');
   btn.type='button';btn.id='sona-install-btn';btn.className='small';
   btn.textContent='📲 App install karo';
@@ -3532,20 +3548,67 @@ body.cust #olist .item .info button.small,body.sales #olist .item .info button.s
   var androidSteps='<div class="sona-install-sub">Android (Chrome):</div><ol><li>Upar right side ke teen bindu <b>⋮</b> dabao</li><li><b>Add to Home screen</b> chuno</li><li><b>Add / Install</b> dabao — home screen par <b>SKNX Orderbook</b> icon ban jayega</li></ol>';
   var iosSteps='<div class="sona-install-sub">iPhone (Safari):</div><ol><li>Neeche <b>Share</b> button (chaukor dabbe se teer) dabao</li><li><b>Add to Home Screen</b> chuno</li><li><b>Add</b> dabao — home screen par <b>SKNX Orderbook</b> icon ban jayega</li></ol>';
   var p=platform();
+  var inApp=inAppBrowser()&&p==='android';
   var steps=(p==='ios'?iosSteps+androidSteps:androidSteps+iosSteps);
-  box.innerHTML='<div id="sona-install-card" role="dialog" aria-label="App install karo"><h2>📲 App install karo</h2>'
+  if(inApp)steps='<div class="sona-install-sub">WhatsApp ke andar install nahi hota — upar wala button dabao, app Chrome me khulega aur wahan ek click me install ho jayega.</div>'+steps;
+  box.innerHTML='<div id="sona-install-card" role="dialog" aria-label="App install karo">'
+    +'<button type="button" id="sona-install-x" aria-label="Band karo">✕</button>'
+    +'<h2>📲 App install karo</h2>'
     +'<div>Phone ki home screen par app ka icon laga lo, phir icon dabate hi Orderbook khul jayega — bilkul download kiye app jaisa.</div>'
-    +steps
-    +'<button type="button" id="sona-install-close">Band karo</button></div>';
+    +'<button type="button" id="sona-install-go">📲 Abhi install karo</button>'
+    +'<div id="sona-install-steps">'+steps+'</div>'
+    +'<button type="button" id="sona-install-close">Baad me</button></div>';
   document.body.appendChild(box);
+  var DISMISS_KEY='skn-install-dismiss';
+  var DISMISS_DAYS=7;
+  function dismissedRecently(){
+    try{
+      var t=parseInt(window.localStorage.getItem(DISMISS_KEY),10);
+      return !!t&&(Date.now()-t)<DISMISS_DAYS*24*60*60*1000;
+    }catch(e){return false}
+  }
+  function markDismissed(){
+    try{window.localStorage.setItem(DISMISS_KEY,String(Date.now()))}catch(e){}
+  }
+  function shouldAutoShow(){return !standalone()&&!dismissedRecently()}
   function openBox(){box.hidden=false}
   function closeBox(){box.hidden=true}
-  document.getElementById('sona-install-close').addEventListener('click',closeBox);
-  box.addEventListener('click',function(e){if(e.target===box)closeBox()});
+  function dismissBox(){markDismissed();closeBox()}
+  document.getElementById('sona-install-close').addEventListener('click',dismissBox);
+  document.getElementById('sona-install-x').addEventListener('click',dismissBox);
+  box.addEventListener('click',function(e){if(e.target===box)dismissBox()});
+  var goBtn=document.getElementById('sona-install-go');
+  function refreshGo(){
+    goBtn.textContent=deferred?'📲 Abhi install karo (ek click)':(inApp?'🌐 Chrome me kholkar install karo':'📲 Abhi install karo');
+  }
+  refreshGo();
+  goBtn.addEventListener('click',function(){
+    if(deferred){
+      var d=deferred;deferred=null;refreshGo();
+      try{
+        d.prompt();
+        if(d.userChoice&&d.userChoice.then)d.userChoice.then(function(c){
+          if(c&&c.outcome==='accepted'){btn.hidden=true;markDismissed();closeBox()}
+        }).catch(function(){});
+      }catch(e){}
+    }else if(inApp){
+      var iu=chromeIntentUrl();
+      if(iu)window.location.href=iu;
+    }else{
+      var st=document.getElementById('sona-install-steps');
+      st.classList.add('sona-install-flash');
+      try{st.scrollIntoView({behavior:'smooth',block:'nearest'})}catch(e){}
+      setTimeout(function(){st.classList.remove('sona-install-flash')},1600);
+    }
+  });
+  // Link khulte hi popup apne aap — gate/approval screen par bhi (box fixed, gate ke upar).
+  // Band karne par 7 din tak auto nahi aayega; header button hamesha rahega.
+  if(shouldAutoShow())setTimeout(function(){if(shouldAutoShow())openBox()},500);
 
   window.addEventListener('beforeinstallprompt',function(e){
     e.preventDefault();deferred=e;
     if(!standalone())btn.hidden=false;
+    refreshGo();
   });
   window.addEventListener('appinstalled',function(){deferred=null;btn.hidden=true;closeBox()});
   btn.addEventListener('click',function(){
@@ -3553,34 +3616,80 @@ body.cust #olist .item .info button.small,body.sales #olist .item .info button.s
       var d=deferred;deferred=null;
       try{
         d.prompt();
+        refreshGo();
         if(d.userChoice&&d.userChoice.then)d.userChoice.then(function(c){
           if(c&&c.outcome==='accepted')btn.hidden=true;else openBox();
         }).catch(openBox);
       }catch(e){openBox()}
     }else openBox();
   });
-  window.__install={standalone:standalone,platform:platform,openBox:openBox,closeBox:closeBox,
+  // Android one-click install ke liye service worker (koi caching nahi, sw.js dekho).
+  if('serviceWorker' in navigator&&window.location.protocol==='https:'){
+    try{navigator.serviceWorker.register('sw.js').catch(function(){})}catch(e){}
+  }
+  window.__install={standalone:standalone,platform:platform,inAppBrowser:inAppBrowser,chromeIntentUrl:chromeIntentUrl,openBox:openBox,closeBox:closeBox,
+    dismissBox:dismissBox,shouldAutoShow:shouldAutoShow,dismissedRecently:dismissedRecently,
+    DISMISS_KEY:DISMISS_KEY,DISMISS_DAYS:DISMISS_DAYS,
     get deferred(){return deferred}};
 })();
 </script>
 <!-- /Sona install-button update -->
 <!-- Sona offers-ticker update (sona-offer) -->
 <style id="sona-offer-style">
-.sona-offer-strip{height:38px;min-height:38px;background:linear-gradient(90deg,#b91c1c,#ea580c);color:#fff;border-radius:10px;overflow:hidden;display:flex;align-items:center;box-shadow:0 2px 8px rgba(185,28,28,.35)}
+.sona-offer-strip{position:relative;height:44px;min-height:44px;color:#fff;border-radius:10px;overflow:hidden;display:flex;align-items:center;box-shadow:0 3px 12px rgba(124,58,237,.45);background:linear-gradient(90deg,#1d4ed8,#7c3aed,#db2777,#ea580c,#1d4ed8);background-size:300% 100%;animation:sona-offer-bg 9s linear infinite}
 .sona-offer-strip[hidden]{display:none}
 .sona-offer-strip.sona-offer-top{position:absolute;top:0;left:0;right:0;border-radius:0;z-index:5}
-.sona-offer-track{display:inline-flex;white-space:nowrap;will-change:transform;animation-name:sona-offer-scroll;animation-timing-function:linear;animation-iteration-count:infinite}
-.sona-offer-track span{padding-right:12px;font-size:16px;font-weight:800;letter-spacing:.2px;line-height:38px}
+.sona-offer-strip.sona-offer-hasphoto{height:54px;min-height:54px}
+.sona-offer-strip.sona-theme-winter{background:linear-gradient(90deg,#1d4ed8,#7c3aed,#db2777,#ea580c,#1d4ed8);background-size:300% 100%}
+.sona-offer-strip.sona-theme-monsoon{background:linear-gradient(90deg,#0369a1,#0891b2,#059669,#0284c7,#0369a1);background-size:300% 100%;box-shadow:0 3px 12px rgba(3,105,161,.45)}
+.sona-offer-strip.sona-theme-multicolour{background:linear-gradient(90deg,#dc2626,#ea580c,#eab308,#16a34a,#2563eb,#7c3aed,#dc2626);background-size:300% 100%;box-shadow:0 3px 12px rgba(219,39,119,.45)}
+.sona-offer-strip.sona-theme-festival{background:linear-gradient(90deg,#991b1b,#dc2626,#d97706,#f59e0b,#991b1b);background-size:300% 100%;box-shadow:0 3px 12px rgba(217,119,6,.5)}
+.sona-offer-strip.sona-theme-simple{background:linear-gradient(90deg,#b91c1c,#ea580c);background-size:100% 100%;animation:none;box-shadow:0 2px 8px rgba(185,28,28,.35)}
+.sona-offer-strip::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:.85;background-image:radial-gradient(circle,#fff 1.6px,transparent 2.2px),radial-gradient(circle,#fff 1.2px,transparent 1.8px),radial-gradient(circle,#e0f2fe 1px,transparent 1.6px);background-size:90px 44px,140px 44px,60px 44px;background-position:0 -10px,40px -22px,20px -6px;animation:sona-offer-snow 3.2s linear infinite}
+.sona-offer-strip.sona-theme-simple::before{display:none}
+.sona-offer-strip.sona-theme-festival::before{background-image:radial-gradient(circle,#fde68a 1.8px,transparent 2.4px),radial-gradient(circle,#fff 1.2px,transparent 1.8px);background-size:80px 44px,130px 44px}
+@keyframes sona-offer-snow{from{background-position:0 -14px,40px -30px,20px -10px}to{background-position:14px 44px,58px 44px,30px 44px}}
+@keyframes sona-offer-bg{from{background-position:0% 50%}to{background-position:300% 50%}}
+.sona-offer-track{position:relative;z-index:1;display:inline-flex;align-items:center;white-space:nowrap;will-change:transform;animation-name:sona-offer-scroll;animation-timing-function:linear;animation-iteration-count:infinite}
+.sona-offer-half{display:inline-flex;align-items:center;white-space:nowrap}
+.sona-offer-track span.sona-offer-text{padding-right:12px;font-size:17px;font-weight:800;letter-spacing:.2px;line-height:44px;text-shadow:0 1px 3px rgba(0,0,0,.55),0 0 8px rgba(0,0,0,.25)}
+.sona-offer-item{display:inline-flex;align-items:center;gap:8px;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.45);border-radius:999px;padding:4px 14px 4px 4px;margin-right:14px;cursor:pointer;color:#fff;font:inherit}
+.sona-offer-item img{width:40px;height:40px;border-radius:50%;object-fit:cover;background:#fff;border:2px solid #fff;flex:none}
+.sona-offer-item .sona-offer-nophoto{width:40px;height:40px;border-radius:50%;background:#fff;color:#9a3412;display:inline-flex;align-items:center;justify-content:center;font-size:20px;flex:none}
+.sona-offer-item .sona-offer-pname{font-size:15px;font-weight:800;max-width:220px;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 3px rgba(0,0,0,.55)}
+.sona-offer-item .sona-offer-tag{background:#fde047;color:#b91c1c;font-size:14px;font-weight:900;border-radius:999px;padding:3px 10px;transform:rotate(-3deg);box-shadow:0 2px 6px rgba(0,0,0,.35);white-space:nowrap}
 .sona-offer-strip:hover .sona-offer-track,.sona-offer-strip:active .sona-offer-track{animation-play-state:paused}
 @keyframes sona-offer-scroll{from{transform:translateX(0)}to{transform:translateX(-50%)}}
-@media (prefers-reduced-motion:reduce){.sona-offer-track{animation:none}}
+@media (prefers-reduced-motion:reduce){.sona-offer-track{animation:none}.sona-offer-strip{animation:none}.sona-offer-strip::before{animation:none}}
 #sona-offer-text{width:100%;box-sizing:border-box}
+#sona-offer-theme{width:100%;box-sizing:border-box;margin:8px 0;padding:10px;border-radius:10px;font-size:16px;font-weight:700}
+#sona-offer-search,#sona-offer-taginput{width:100%;box-sizing:border-box;margin:6px 0;padding:11px;border-radius:10px;font-size:16px}
+#sona-offer-results{display:flex;flex-direction:column;gap:6px;margin:6px 0}
+.sona-offer-result{display:flex;align-items:center;gap:10px;text-align:left;padding:7px 10px;border-radius:10px;border:1px solid #ddd;background:#fff;font-size:15px;font-weight:700;cursor:pointer}
+.sona-offer-result img{width:38px;height:38px;border-radius:8px;object-fit:cover;background:#f3f4f6;flex:none}
+.sona-offer-result.sona-offer-chosen{outline:3px solid #16a34a}
+#sona-offer-add{width:100%;padding:12px;border:0;border-radius:10px;background:#16a34a;color:#fff;font-size:16px;font-weight:800;cursor:pointer;margin:6px 0}
+#sona-offer-items{display:flex;flex-direction:column;gap:6px;margin:8px 0}
+.sona-offer-row{display:flex;align-items:center;gap:10px;padding:6px 10px;border-radius:10px;background:#fff7ed;border:1px solid #fed7aa;font-weight:700;font-size:15px}
+.sona-offer-row img{width:38px;height:38px;border-radius:50%;object-fit:cover;background:#fff;flex:none}
+.sona-offer-row .sona-offer-tag{background:#fde047;color:#b91c1c;font-weight:900;border-radius:999px;padding:2px 9px;white-space:nowrap}
+.sona-offer-row .sona-offer-del{margin-left:auto;border:0;background:#dc2626;color:#fff;width:34px;height:34px;border-radius:50%;font-size:16px;font-weight:800;cursor:pointer;flex:none}
+.sona-offer-flash{outline:4px solid #f59e0b!important;outline-offset:2px}
 </style>
 <script id="sona-offer-script">
 (function(){
   'use strict';
   var CACHE_KEY='skn-offer';
+  var ITEMS_KEY='skn-offer-items';
+  var THEME_KEY='skn-offer-theme';
+  var THEMES=['winter','monsoon','multicolour','festival','simple'];
+  var SEPS={winter:' \u2744\uFE0F \u2605 \uD83C\uDF89 ',monsoon:' \uD83D\uDCA7 \u2605 ',multicolour:' \uD83C\uDF08 \u2605 ',festival:' \uD83C\uDF89 \u2605 \uD83E\uDE94 ',simple:' \u2605 '};
+  function validTheme(t){return THEMES.indexOf(t)>=0?t:'winter'}
+  var currentTheme='winter';
+  try{currentTheme=validTheme(localStorage.getItem(THEME_KEY)||'winter')}catch(e){}
   var current='';
+  var currentItems=[];
+  var resolved={}; /* cid/pid -> {photo,name,hidden,missing} live product record se */
   var backendOfferOk=false;
   var taDirty=false;
   var strips=[];
@@ -3591,24 +3700,56 @@ body.cust #olist .item .info button.small,body.sales #olist .item .info button.s
   function clean(text){
     return String(text==null?'':text).split(/\r?\n/).map(function(l){return l.trim()}).filter(Boolean).join('\n').slice(0,1000);
   }
-  function joined(text){
+  function joined(text,theme){
     var lines=clean(text).split('\n').filter(Boolean);
-    return lines.join(' ★ ');
+    return lines.join(SEPS[validTheme(theme||currentTheme)]);
+  }
+  function safeId(v){return String(v||'').replace(/[^\w-]/g,'').slice(0,80)}
+  function cleanItems(arr){
+    if(typeof arr==='string'){try{arr=JSON.parse(arr)}catch(e){arr=[]}}
+    if(!Array.isArray(arr))return [];
+    var out=[],seen={};
+    arr.forEach(function(it){
+      if(!it||typeof it!=='object')return;
+      var cid=safeId(it.cid),pid=safeId(it.pid);
+      if(!cid||!pid||seen[cid+'/'+pid])return;
+      seen[cid+'/'+pid]=true;
+      var photo=String(it.photo||'').slice(0,600);
+      if(/^\s*(javascript|vbscript):/i.test(photo))photo='';
+      out.push({cid:cid,pid:pid,tag:String(it.tag||'').trim().slice(0,40),
+        name:String(it.name||'').trim().slice(0,80),
+        company:String(it.company||'').trim().slice(0,60),photo:photo});
+    });
+    return out.slice(0,12);
+  }
+  function visibleItems(){
+    return currentItems.filter(function(it){
+      var r=resolved[it.cid+'/'+it.pid];
+      return !(r&&(r.hidden||r.missing));
+    });
+  }
+  function applyTheme(t){
+    currentTheme=validTheme(t);
+    strips.forEach(function(x){
+      x.strip.className='sona-offer-strip sona-theme-'+currentTheme+(x.top?' sona-offer-top':'')+(visibleItems().length?' sona-offer-hasphoto':'');
+    });
+    try{localStorage.setItem(THEME_KEY,currentTheme)}catch(e){}
+    var sel=document.getElementById('sona-offer-theme');
+    if(sel&&sel.value!==currentTheme)sel.value=currentTheme;
+    if(current||currentItems.length)render(current);
+    return currentTheme;
   }
   function makeStrip(top){
     var strip=document.createElement('div');
-    strip.className='sona-offer-strip'+(top?' sona-offer-top':'');
+    strip.className='sona-offer-strip sona-theme-'+currentTheme+(top?' sona-offer-top':'');
     strip.id=top?'sona-offer-strip-'+top:'sona-offer-strip';
     strip.setAttribute('role','marquee');
     strip.setAttribute('aria-label','Offers');
     strip.hidden=true;
     var track=document.createElement('div');
     track.className='sona-offer-track';
-    var a=document.createElement('span');a.className='sona-offer-text';
-    var b=document.createElement('span');b.className='sona-offer-text';b.setAttribute('aria-hidden','true');
-    track.appendChild(a);track.appendChild(b);
     strip.appendChild(track);
-    strips.push({strip:strip,track:track,spans:[a,b]});
+    strips.push({strip:strip,track:track,top:top});
     return strip;
   }
   var header=document.querySelector('header');
@@ -3620,7 +3761,48 @@ body.cust #olist .item .info button.small,body.sales #olist .item .info button.s
     if(host)host.insertBefore(makeStrip(id),host.firstChild);
   });
 
-  /* Owner Settings box: ek line me ek offer */
+  /* ---------- product photo + tag wala item (har offer ka apna photo/tag) ---------- */
+  function itemNode(it){
+    var r=resolved[it.cid+'/'+it.pid]||{};
+    var photo=r.photo||it.photo||'';
+    var name=r.name||it.name||'Product';
+    var b=document.createElement('button');
+    b.type='button';b.className='sona-offer-item';
+    b.setAttribute('data-cid',it.cid);b.setAttribute('data-pid',it.pid);
+    b.setAttribute('aria-label',name+' offer '+(it.tag||''));
+    if(photo){
+      var img=document.createElement('img');
+      img.src=photo;img.alt='';img.loading='lazy';
+      b.appendChild(img);
+    }else{
+      var ph=document.createElement('span');ph.className='sona-offer-nophoto';ph.textContent='🎁';
+      b.appendChild(ph);
+    }
+    var nm=document.createElement('span');nm.className='sona-offer-pname';nm.textContent=name;
+    b.appendChild(nm);
+    if(it.tag){
+      var tg=document.createElement('span');tg.className='sona-offer-tag';tg.textContent=it.tag;
+      b.appendChild(tg);
+    }
+    b.addEventListener('click',function(){openProduct(it)});
+    return b;
+  }
+  function halfNode(ariaHidden){
+    var half=document.createElement('div');
+    half.className='sona-offer-half';
+    if(ariaHidden)half.setAttribute('aria-hidden','true');
+    visibleItems().forEach(function(it){half.appendChild(itemNode(it))});
+    var j=joined(current);
+    if(j){
+      var sp=document.createElement('span');
+      sp.className='sona-offer-text';
+      sp.textContent=j+SEPS[currentTheme];
+      half.appendChild(sp);
+    }
+    return half;
+  }
+
+  /* Owner Settings box: ek line me ek text offer + photo wale offers */
   var sec=document.createElement('section');
   sec.className='sec';sec.id='sona-offer-settings';
   var h=document.createElement('h2');h.textContent='🎉 Offer line (running line)';
@@ -3629,10 +3811,37 @@ body.cust #olist .item .info button.small,body.sales #olist .item .info button.s
   var ta=document.createElement('textarea');
   ta.id='sona-offer-text';ta.rows=4;
   ta.placeholder='Jaise:\n🎉 PURE ROOTS: is product par ek par ek FREE\n🎉 JOVEES: 10% extra discount';
+  var themeLab=document.createElement('label');
+  themeLab.textContent='Offer line ka theme (rang) chuno:';
+  themeLab.style.fontWeight='700';
+  var themeSel=document.createElement('select');
+  themeSel.id='sona-offer-theme';
+  [['winter','\u2744\uFE0F Winter offer (multicolour + barf)'],['monsoon','\uD83C\uDF27\uFE0F Monsoon offer (neela-hara)'],['multicolour','\uD83C\uDF08 Multicolour (rainbow)'],['festival','\uD83C\uDF89 Festival (laal-sunehra)'],['simple','Simple (purana laal-narangi)']].forEach(function(o){
+    var op=document.createElement('option');op.value=o[0];op.textContent=o[1];themeSel.appendChild(op);
+  });
+  themeSel.value=currentTheme;
+  themeSel.addEventListener('change',function(){applyTheme(themeSel.value)});
+  /* photo offer: product chuno + tag likho */
+  var ph2=document.createElement('h3');ph2.textContent='📸 Product photo ke saath offer';
+  var phint=document.createElement('p');phint.className='mut';
+  phint.textContent='Alag-alag product ke alag-alag photo aur tag laga sakte ho — line me ek ke baad ek chalenge, customer ko offer aasani se samajh aayega.';
+  var searchIn=document.createElement('input');
+  searchIn.id='sona-offer-search';searchIn.type='search';
+  searchIn.placeholder='Product ka naam likho (jaise body lotion)';
+  var results=document.createElement('div');results.id='sona-offer-results';
+  var tagIn=document.createElement('input');
+  tagIn.id='sona-offer-taginput';tagIn.type='text';
+  tagIn.placeholder='Offer tag likho (jaise 1 par 1 FREE)';
+  var addBtn=document.createElement('button');
+  addBtn.type='button';addBtn.id='sona-offer-add';addBtn.textContent='📸 Offer photo jodo';
+  var itemsBox=document.createElement('div');itemsBox.id='sona-offer-items';
   var btn=document.createElement('button');
   btn.type='button';btn.className='fill';btn.id='sona-offer-save';btn.textContent='Offer save karo';
   var msg=document.createElement('p');msg.className='hint';msg.id='sona-offer-msg';
-  sec.appendChild(h);sec.appendChild(hint);sec.appendChild(ta);sec.appendChild(btn);sec.appendChild(msg);
+  sec.appendChild(h);sec.appendChild(hint);sec.appendChild(ta);sec.appendChild(themeLab);sec.appendChild(themeSel);
+  sec.appendChild(ph2);sec.appendChild(phint);sec.appendChild(searchIn);sec.appendChild(results);
+  sec.appendChild(tagIn);sec.appendChild(addBtn);sec.appendChild(itemsBox);
+  sec.appendChild(btn);sec.appendChild(msg);
   var settingsView=document.getElementById('v-settings');
   if(settingsView)settingsView.insertBefore(sec,settingsView.firstChild);
 
@@ -3644,36 +3853,81 @@ body.cust #olist .item .info button.small,body.sales #olist .item .info button.s
   }
   refreshSettingsVisibility();
 
-  function render(text){
+  function paintItemsBox(){
+    itemsBox.innerHTML='';
+    currentItems.forEach(function(it,idx){
+      var r=resolved[it.cid+'/'+it.pid]||{};
+      var row=document.createElement('div');row.className='sona-offer-row';
+      var photo=r.photo||it.photo;
+      if(photo){var img=document.createElement('img');img.src=photo;img.alt='';row.appendChild(img)}
+      var nm=document.createElement('span');
+      nm.textContent=(r.name||it.name||'Product')+(it.company?' · '+it.company:'')+((r.hidden||r.missing)?' (hidden hai — line me nahi dikhega)':'');
+      row.appendChild(nm);
+      if(it.tag){var tg=document.createElement('span');tg.className='sona-offer-tag';tg.textContent=it.tag;row.appendChild(tg)}
+      var del=document.createElement('button');
+      del.type='button';del.className='sona-offer-del';del.textContent='✕';
+      del.setAttribute('aria-label','Offer hatao');
+      del.addEventListener('click',function(){removeItem(idx)});
+      row.appendChild(del);
+      itemsBox.appendChild(row);
+    });
+  }
+
+  function render(text,theme,items){
+    if(theme!==undefined)currentTheme=validTheme(theme);
+    if(items!==undefined)currentItems=cleanItems(items);
     current=clean(text);
-    var j=joined(current);
+    var vis=visibleItems();
+    var has=!!(joined(current)||vis.length);
     strips.forEach(function(s){
-      if(!j){s.strip.hidden=true;s.spans[0].textContent='';s.spans[1].textContent='';return}
-      var line=j+' ★ ';
-      s.spans[0].textContent=line;
-      s.spans[1].textContent=line;
-      var dur=Math.max(14,Math.min(70,j.length*0.35));
+      s.strip.className='sona-offer-strip sona-theme-'+currentTheme+(s.top?' sona-offer-top':'')+(vis.length?' sona-offer-hasphoto':'');
+      s.track.innerHTML='';
+      if(!has){s.strip.hidden=true;return}
+      s.track.appendChild(halfNode(false));
+      s.track.appendChild(halfNode(true));
+      var dur=Math.max(14,Math.min(80,joined(current).length*0.35+vis.length*7));
       s.track.style.animationDuration=dur+'s';
       s.strip.hidden=false;
     });
+    try{localStorage.setItem(THEME_KEY,currentTheme)}catch(e){}
+    var sel2=document.getElementById('sona-offer-theme');
+    if(sel2&&sel2.value!==currentTheme)sel2.value=currentTheme;
     try{
       if(current)localStorage.setItem(CACHE_KEY,current);
       else localStorage.removeItem(CACHE_KEY);
+      if(currentItems.length)localStorage.setItem(ITEMS_KEY,JSON.stringify(currentItems));
+      else localStorage.removeItem(ITEMS_KEY);
     }catch(e){}
     if(document.activeElement!==ta&&!taDirty)ta.value=current;
+    paintItemsBox();
     return current;
+  }
+
+  /* live product record se photo/naam/hidden — photo badle to line bhi badle */
+  function resolveItems(){
+    var jobs=currentItems.map(function(it){
+      return api({op:'get',path:'companies/'+it.cid+'/products/'+it.pid}).then(function(j){
+        if(j&&j.exists&&j.data){
+          resolved[it.cid+'/'+it.pid]={photo:j.data.photo||'',name:j.data.name||it.name,
+            hidden:!!(j.data.hidden===true||j.data.hidden==='true'||j.data.hidden===1)};
+        }else if(j&&j.exists===false){
+          resolved[it.cid+'/'+it.pid]={hidden:true,missing:true};
+        }
+      }).catch(function(){/* gate par login nahi — snapshot photo chalega */});
+    });
+    return Promise.all(jobs).then(function(){render(current);return visibleItems()});
   }
 
   function fetchOffer(){
     return api({op:'offer'}).then(function(j){
-      if(j&&typeof j.offer==='string'){backendOfferOk=true;render(j.offer);return j.offer}
+      if(j&&typeof j.offer==='string'){backendOfferOk=true;render(j.offer,j.offerTheme,j.offerItems);resolveItems();return j.offer}
       throw new Error('no_offer');
     }).catch(function(){
       try{
-        if(typeof CFG!=='undefined'&&CFG&&typeof CFG.offer==='string'){backendOfferOk=true;render(CFG.offer);return CFG.offer}
+        if(typeof CFG!=='undefined'&&CFG&&typeof CFG.offer==='string'){backendOfferOk=true;render(CFG.offer,CFG.offerTheme,CFG.offerItems);resolveItems();return CFG.offer}
       }catch(e){}
       return api({op:'get',path:'settings/offer'}).then(function(j){
-        if(j&&j.exists&&j.data&&typeof j.data.text==='string'){render(j.data.text);return j.data.text}
+        if(j&&j.exists&&j.data&&typeof j.data.text==='string'){render(j.data.text,j.data.theme,j.data.items);resolveItems();return j.data.text}
         return current;
       }).catch(function(){return current});
     });
@@ -3684,14 +3938,15 @@ body.cust #olist .item .info button.small,body.sales #olist .item .info button.s
     var text=clean(ta.value);
     btn.disabled=true;msg.textContent='Save ho raha hai…';
     var setcfgOk=false,genericOk=false;
-    return api({op:'setcfg',offer:text}).then(function(){setcfgOk=true}).catch(function(){})
-      .then(function(){return api({op:'set',path:'settings/offer',data:{text:text,at:Date.now()}})})
+    var itemsJson=JSON.stringify(currentItems);
+    return api({op:'setcfg',offer:text,offerTheme:currentTheme,offerItems:itemsJson}).then(function(){setcfgOk=true}).catch(function(){})
+      .then(function(){return api({op:'set',path:'settings/offer',data:{text:text,theme:currentTheme,items:currentItems,at:Date.now()}})})
       .then(function(){genericOk=true}).catch(function(){})
       .then(function(){
         btn.disabled=false;
         if(!setcfgOk&&!genericOk){msg.textContent='Save nahi hua. Internet check karke dobara try karo.';return false}
         taDirty=false;render(text);
-        msg.textContent=text
+        msg.textContent=(text||currentItems.length)
           ?(backendOfferOk?'Save ho gaya ✅ Customer ko app khulte hi offer line dikhegi.'
                           :'Save ho gaya ✅ Customer ke phone par dikhne ke liye naya Code.gs deploy karna hoga.')
           :'Offer line band kar di.';
@@ -3701,21 +3956,144 @@ body.cust #olist .item .info button.small,body.sales #olist .item .info button.s
   ta.addEventListener('input',function(){taDirty=true});
   btn.addEventListener('click',function(){saveOffer()});
 
-  var cached='';
-  try{cached=localStorage.getItem(CACHE_KEY)||''}catch(e){}
-  if(cached)render(cached);
+  /* ---------- owner: product search karke chuno ---------- */
+  var catalog=null,catalogLoading=null,chosen=null;
+  function loadCatalog(){
+    if(catalog)return Promise.resolve(catalog);
+    if(catalogLoading)return catalogLoading;
+    catalogLoading=api({op:'list',col:'companies'}).then(function(j){
+      var comps=(j&&j.docs)||[];
+      return Promise.all(comps.map(function(c){
+        return api({op:'list',col:'companies/'+c.id+'/products'}).then(function(pj){
+          return ((pj&&pj.docs)||[]).map(function(d){
+            return {cid:c.id,company:(c.data&&c.data.name)||'',pid:d.id,
+              name:(d.data&&d.data.name)||'',photo:(d.data&&d.data.photo)||'',
+              hidden:!!(d.data&&(d.data.hidden===true||d.data.hidden==='true'||d.data.hidden===1))};
+          });
+        }).catch(function(){return []});
+      }));
+    }).then(function(lists){
+      catalog=[].concat.apply([],lists).filter(function(p){return p.name&&!p.hidden});
+      return catalog;
+    }).catch(function(){catalogLoading=null;return []});
+    return catalogLoading;
+  }
+  function paintResults(list){
+    results.innerHTML='';
+    list.slice(0,20).forEach(function(p){
+      var b=document.createElement('button');
+      b.type='button';b.className='sona-offer-result'+(chosen&&chosen.pid===p.pid&&chosen.cid===p.cid?' sona-offer-chosen':'');
+      if(p.photo){var img=document.createElement('img');img.src=p.photo;img.alt='';b.appendChild(img)}
+      var sp=document.createElement('span');sp.textContent=p.name+(p.company?' · '+p.company:'');
+      b.appendChild(sp);
+      b.addEventListener('click',function(){chosen=p;paintResults(list);
+        msg.textContent='Chuna: '+p.name+' — ab tag likhkar "Offer photo jodo" dabao.'});
+      results.appendChild(b);
+    });
+    if(!list.length){
+      var d=document.createElement('p');d.className='mut';
+      d.textContent='Is naam ka product nahi mila. Naam check karo.';
+      results.appendChild(d);
+    }
+  }
+  function searchCatalog(q){
+    q=String(q||'').trim().toLowerCase();
+    if(!q){results.innerHTML='';return Promise.resolve([])}
+    return loadCatalog().then(function(cat){
+      var list=cat.filter(function(p){
+        return (p.name+' '+p.company).toLowerCase().indexOf(q)>=0;
+      });
+      paintResults(list);
+      return list;
+    });
+  }
+  var searchTimer=null;
+  searchIn.addEventListener('input',function(){
+    clearTimeout(searchTimer);
+    searchTimer=setTimeout(function(){searchCatalog(searchIn.value)},250);
+  });
+  searchIn.addEventListener('focus',function(){loadCatalog()});
+
+  function addItem(prod,tag){
+    if(role()!=='owner'){msg.textContent='Offer sirf owner badal sakta hai.';return Promise.resolve(false)}
+    prod=prod||chosen;
+    tag=String(tag===undefined?tagIn.value:tag).trim().slice(0,40);
+    if(!prod){msg.textContent='Pehle upar search karke product chuno.';return Promise.resolve(false)}
+    if(!tag){msg.textContent='Offer tag likho, jaise 1 par 1 FREE.';tagIn.focus();return Promise.resolve(false)}
+    var it={cid:prod.cid,pid:prod.pid,tag:tag,name:prod.name||'',company:prod.company||'',photo:prod.photo||''};
+    var ex=-1;
+    currentItems.forEach(function(x,i){if(x.cid===it.cid&&x.pid===it.pid)ex=i});
+    if(ex>=0)currentItems[ex]=it;
+    else{
+      if(currentItems.length>=12){msg.textContent='Zyada se zyada 12 photo offer lag sakte hain.';return Promise.resolve(false)}
+      currentItems.push(it);
+    }
+    chosen=null;searchIn.value='';results.innerHTML='';tagIn.value='';
+    render(current);
+    return saveOffer();
+  }
+  function removeItem(idx){
+    if(role()!=='owner')return Promise.resolve(false);
+    currentItems.splice(idx,1);
+    render(current);
+    return saveOffer();
+  }
+  addBtn.addEventListener('click',function(){addItem()});
+
+  /* ---------- ticker item click: wahi product order screen par ---------- */
+  function openProduct(it){
+    var gate=document.getElementById('gate');
+    var login=document.getElementById('login');
+    if((gate&&!gate.hidden)||(login&&!login.hidden))return false;
+    try{if(typeof view==='function')view('order')}catch(e){}
+    try{if(typeof pick==='function')pick(it.cid)}catch(e){}
+    var os=document.getElementById('osearch');
+    var name=it.name||(resolved[it.cid+'/'+it.pid]||{}).name||'';
+    if(os)os.value=name;
+    try{if(typeof render==='function')render()}catch(e){}
+    var tries=0;
+    var iv=setInterval(function(){
+      tries++;
+      var card=document.querySelector('#olist [data-k="'+it.pid+'"]');
+      if(!card){
+        var cards=document.querySelectorAll('#olist [data-k]');
+        for(var i=0;i<cards.length;i++){
+          if(name&&cards[i].textContent.indexOf(name)>=0){card=cards[i];break}
+        }
+      }
+      if(card){
+        clearInterval(iv);
+        try{card.scrollIntoView({block:'center'})}catch(e){}
+        card.classList.add('sona-offer-flash');
+        setTimeout(function(){card.classList.remove('sona-offer-flash')},2200);
+      }else if(tries>=12)clearInterval(iv);
+    },350);
+    return true;
+  }
+
+  var cached='',cachedItems=[];
+  try{cached=localStorage.getItem(CACHE_KEY)||'';cachedItems=cleanItems(localStorage.getItem(ITEMS_KEY)||'[]')}catch(e){}
+  if(cached||cachedItems.length)render(cached,undefined,cachedItems);
   fetchOffer();
   setTimeout(fetchOffer,4000);
   var checks=0;
   var iv=setInterval(function(){
     checks++;refreshSettingsVisibility();
     try{
-      if(typeof CFG!=='undefined'&&CFG&&typeof CFG.offer==='string'&&clean(CFG.offer)!==current){backendOfferOk=true;render(CFG.offer)}
+      if(typeof CFG!=='undefined'&&CFG&&typeof CFG.offer==='string'&&
+        (clean(CFG.offer)!==current||(CFG.offerTheme&&validTheme(CFG.offerTheme)!==currentTheme)||
+         JSON.stringify(cleanItems(CFG.offerItems))!==JSON.stringify(currentItems))){
+        backendOfferOk=true;render(CFG.offer,CFG.offerTheme,CFG.offerItems);resolveItems();
+      }
     }catch(e){}
     if(checks>=6)clearInterval(iv);
   },2000);
 
-  window.__offer={render:render,fetch:fetchOffer,save:saveOffer,clean:clean,joined:joined,
+  window.__offer={render:render,fetch:fetchOffer,save:saveOffer,clean:clean,joined:joined,applyTheme:applyTheme,
+    cleanItems:cleanItems,addItem:addItem,removeItem:removeItem,openProduct:openProduct,
+    searchCatalog:searchCatalog,resolveItems:resolveItems,
+    get theme(){return currentTheme},
+    get items(){return currentItems},
     refreshSettingsVisibility:refreshSettingsVisibility,
     get current(){return current},
     get backendOfferOk(){return backendOfferOk}};
