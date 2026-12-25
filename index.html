@@ -3500,14 +3500,13 @@ body.cust #olist .item .info button.small,body.sales #olist .item .info button.s
 #sona-install-box[hidden]{display:none}
 #sona-install-card{background:#fff;color:#222;max-width:420px;width:100%;border-radius:14px;padding:18px;box-shadow:0 10px 40px rgba(0,0,0,.35);font-size:16px;line-height:1.5}
 #sona-install-card h2{margin:0 0 8px;font-size:19px}
-#sona-install-card ol{margin:6px 0 10px;padding-left:22px}
-#sona-install-card .sona-install-sub{font-weight:700;margin-top:10px}
+#sona-install-hint{margin-top:10px;font-size:15px;color:#444;text-align:center}
+#sona-install-hint[hidden]{display:none}
 #sona-install-close{width:100%;padding:11px;border:0;border-radius:10px;background:#9a3412;color:#fff;font-size:16px;font-weight:700;cursor:pointer}
 #sona-install-card{position:relative;max-height:92vh;overflow:auto}
 #sona-install-x{position:absolute;top:8px;right:8px;width:38px;height:38px;border:0;border-radius:50%;background:#f3f4f6;color:#333;font-size:18px;font-weight:700;cursor:pointer;line-height:1}
-#sona-install-go{width:100%;padding:15px;border:0;border-radius:12px;background:#16a34a;color:#fff;font-size:19px;font-weight:800;cursor:pointer;margin:12px 0 4px;box-shadow:0 4px 14px rgba(22,163,74,.4)}
+#sona-install-go{width:100%;padding:18px;border:0;border-radius:12px;background:#16a34a;color:#fff;font-size:21px;font-weight:800;cursor:pointer;margin:14px 0 4px;box-shadow:0 4px 14px rgba(22,163,74,.4)}
 #sona-install-close{background:#f3f4f6;color:#333;margin-top:8px}
-#sona-install-steps.sona-install-flash{outline:3px solid #16a34a;border-radius:10px}
 </style>
 <script id="sona-install-script">
 (function(){
@@ -3546,18 +3545,19 @@ body.cust #olist .item .info button.small,body.sales #olist .item .info button.s
 
   var box=document.createElement('div');
   box.id='sona-install-box';box.hidden=true;
-  var androidSteps='<div class="sona-install-sub">Android (Chrome):</div><ol><li>Upar right side ke teen bindu <b>⋮</b> dabao</li><li><b>Add to Home screen</b> chuno</li><li><b>Add / Install</b> dabao — home screen par <b>SKNX Orderbook</b> icon ban jayega</li></ol>';
-  var iosSteps='<div class="sona-install-sub">iPhone (Safari):</div><ol><li>Neeche <b>Share</b> button (chaukor dabbe se teer) dabao</li><li><b>Add to Home Screen</b> chuno</li><li><b>Add</b> dabao — home screen par <b>SKNX Orderbook</b> icon ban jayega</li></ol>';
   var p=platform();
   var inApp=inAppBrowser()&&p==='android';
-  var steps=(p==='ios'?iosSteps+androidSteps:androidSteps+iosSteps);
-  if(inApp)steps='<div class="sona-install-sub">WhatsApp ke andar install nahi hota — upar wala button dabao, app Chrome me khulega aur wahan ek click me install ho jayega.</div>'+steps;
+  // Guide nahi — sirf bada button. iPhone par ek chhota hint, Android par
+  // prompt taiyaar na ho to dabane par ek line ka rasta.
+  var hintText=(p==='ios')
+    ?'iPhone: neeche Share dabakar <b>Add to Home Screen</b> chuno — <b>SKNX Orderbook</b> icon ban jayega.'
+    :(inApp?'WhatsApp ke andar install nahi hota — button dabao, Chrome me khulega aur wahan install ho jayega.':'');
   box.innerHTML='<div id="sona-install-card" role="dialog" aria-label="App install karo">'
     +'<button type="button" id="sona-install-x" aria-label="Band karo">✕</button>'
     +'<h2>📲 App install karo</h2>'
     +'<div>Phone ki home screen par app ka icon laga lo, phir icon dabate hi Orderbook khul jayega — bilkul download kiye app jaisa.</div>'
     +'<button type="button" id="sona-install-go">📲 Abhi install karo</button>'
-    +'<div id="sona-install-steps">'+steps+'</div>'
+    +'<div id="sona-install-hint"'+(hintText?'':' hidden')+'>'+hintText+'</div>'
     +'<button type="button" id="sona-install-close">Baad me</button></div>';
   document.body.appendChild(box);
   var DISMISS_KEY='skn-install-dismiss';
@@ -3595,11 +3595,10 @@ body.cust #olist .item .info button.small,body.sales #olist .item .info button.s
     }else if(inApp){
       var iu=chromeIntentUrl();
       if(iu)window.location.href=iu;
-    }else{
-      var st=document.getElementById('sona-install-steps');
-      st.classList.add('sona-install-flash');
-      try{st.scrollIntoView({behavior:'smooth',block:'nearest'})}catch(e){}
-      setTimeout(function(){st.classList.remove('sona-install-flash')},1600);
+    }else if(p!=='ios'){
+      var hint=document.getElementById('sona-install-hint');
+      hint.innerHTML='Chrome ke upar wale <b>⋮</b> menu me <b>App install karo</b> dabao.';
+      hint.hidden=false;
     }
   });
   // Link khulte hi popup apne aap — gate/approval screen par bhi (box fixed, gate ke upar).
@@ -3613,16 +3612,11 @@ body.cust #olist .item .info button.small,body.sales #olist .item .info button.s
   });
   window.addEventListener('appinstalled',function(){deferred=null;btn.hidden=true;closeBox()});
   btn.addEventListener('click',function(){
-    if(deferred){
-      var d=deferred;deferred=null;
-      try{
-        d.prompt();
-        refreshGo();
-        if(d.userChoice&&d.userChoice.then)d.userChoice.then(function(c){
-          if(c&&c.outcome==='accepted')btn.hidden=true;else openBox();
-        }).catch(openBox);
-      }catch(e){openBox()}
-    }else openBox();
+    if(deferred||inApp){goBtn.click()}
+    else{
+      openBox();
+      if(p!=='ios')goBtn.click();
+    }
   });
   // Android one-click install ke liye service worker (koi caching nahi, sw.js dekho).
   if('serviceWorker' in navigator&&window.location.protocol==='https:'){
@@ -4664,4 +4658,141 @@ body.cust .nb-toggle,body.sales .nb-toggle{display:none!important}
 })();
 </script>
 <!-- /Sona photo-highlight update -->
+<!-- Sona easy-login update: customer sirf mobile number daale, password nahi.
+     Approved customer seedha order screen (sirf apna type-rate, type label
+     kabhi nahi); naya number ho to naam/gaon maangkar purani approval
+     request jaati hai (Vishal Customers me type chunke approve karta hai).
+     Ek baar login = usi phone par yaad (purana skn-prof + device token).
+     Blocked ko rate nahi dikhta. Backend op 'easylogin' Code.gs me hai;
+     purane backend par ye purane naam/number/gaon form par gir jata hai.
+     Is block ko hatane se purana gate form wapas aa jayega. -->
+<style id="sona-easy-login-style">
+#gform .sona-easy-note{font-size:16px;font-weight:700;color:var(--fg);margin:0}
+#gphone{font-size:22px;font-weight:800;letter-spacing:2px;text-align:center;padding:14px}
+#ggo{font-size:18px;padding:15px}
+#sona-easy-again{width:100%}
+</style>
+<script id="sona-easy-login-script">
+(function(){
+  'use strict';
+  var gform=document.getElementById('gform'),ggo=document.getElementById('ggo'),
+      gname=document.getElementById('gname'),gphone=document.getElementById('gphone'),
+      gtown=document.getElementById('gtown'),gmsg=document.getElementById('gmsg');
+  if(!gform||!ggo||!gphone||typeof call!=='function')return;
+  var nameLab=gname.closest('label'),townLab=gtown.closest('label'),
+      note=gform.querySelector('p.mut');
+  var stage='mobile',busy=false;
+  function norm10(v){var d=String(v||'').replace(/\D/g,'');
+    if(d.length===12&&d.indexOf('91')===0)d=d.slice(2);
+    if(d.length===11&&d.charAt(0)==='0')d=d.slice(1);return d}
+  function showMobile(){
+    stage='mobile';
+    if(nameLab)nameLab.hidden=true;
+    if(townLab)townLab.hidden=true;
+    if(note){note.className='sona-easy-note';
+      note.textContent='📱 अपना mobile number डालिए — password नहीं चाहिए।';}
+    gphone.placeholder='10-digit mobile number';
+    ggo.textContent='📱 Login karo';
+  }
+  function showDetails(msg){
+    stage='details';
+    if(nameLab)nameLab.hidden=false;
+    if(townLab)townLab.hidden=false;
+    if(note){note.className='sona-easy-note';
+      note.textContent='नए customer हैं? नाम और गाँव भरिए, मालिक approval देगा।';}
+    ggo.textContent='Approval ke liye bhejo';
+    if(msg)gmsg.textContent=msg;
+    if(gname&&!gname.value)gname.focus();
+  }
+  function saveProf(p){try{localStorage.setItem('skn-prof',JSON.stringify(p))}catch(e){}}
+  function goCheck(p){gmsg.textContent='';if(window.__gate)window.__gate.check(p);}
+  async function mobileLogin(){
+    var phone=norm10(gphone.value);
+    if(!/^[6-9]\d{9}$/.test(phone)){gmsg.textContent='सही 10-digit mobile number डालिए।';gphone.focus();return;}
+    if(busy)return;busy=true;ggo.disabled=true;gmsg.textContent='Check kar rahe hain…';
+    try{
+      var j=await call({op:'easylogin',phone:phone});
+      if(j.status==='approved'||j.status==='pending'){
+        /* approved = seedha order screen; pending = approval ka intezaar.
+           Device token + prof isi phone par yaad rahega, dobara number nahi. */
+        var p={name:j.name||'',phone:phone,town:j.town||''};
+        saveProf(p);goCheck(p);
+      }else if(j.status==='blocked'){
+        try{localStorage.removeItem('skn-prof')}catch(e){}
+        if(window.__gate)window.__gate.gshow('gblock');
+      }else{ /* new number */
+        showDetails('Ye number naya hai. Naam aur gaon bhar dijiye.');
+      }
+    }catch(e){
+      if(e&&e.code==='otp_required'){showDetails('OTP aayega — pehle naam aur gaon bhar dijiye.');}
+      else if(e&&e.code==='busy'){gmsg.textContent='Bahut baar try ho gaya. Thodi der baad phir try kijiye.';}
+      else if(e&&e.code==='need_details'){gmsg.textContent='सही 10-digit mobile number डालिए।';}
+      else{ /* purana backend (easylogin nahi) ya net band: purana form */
+        showDetails('Naam aur gaon bhar dijiye, phir approval ke liye bhejte hain.');}
+    }
+    busy=false;ggo.disabled=false;
+  }
+  function detailsSubmit(){
+    var name=gname.value.trim(),phone=norm10(gphone.value),town=gtown.value.trim();
+    if(!name){gmsg.textContent='अपना नाम या दुकान का नाम लिखिए।';gname.focus();return;}
+    if(!/^[6-9]\d{9}$/.test(phone)){gmsg.textContent='सही 10-digit mobile number डालिए।';gphone.focus();return;}
+    var p={name:name,phone:phone,town:town};
+    saveProf(p);goCheck(p);   /* purani approval request (reqaccess) */
+  }
+  ggo.onclick=function(){if(stage==='mobile')mobileLogin();else detailsSubmit();};
+  gphone.addEventListener('keydown',function(e){if(e.key==='Enter')ggo.click();});
+  /* Block screen se dusra number daalne ka rasta */
+  var gblock=document.getElementById('gblock');
+  if(gblock&&!document.getElementById('sona-easy-again')){
+    var b=document.createElement('button');
+    b.type='button';b.id='sona-easy-again';b.textContent='Dusra mobile number daalo';
+    b.onclick=function(){
+      try{localStorage.removeItem('skn-prof')}catch(e){}
+      gmsg.textContent='';showMobile();
+      if(window.__gate)window.__gate.gshow('gform');
+      gphone.focus();
+    };
+    gblock.appendChild(b);
+  }
+  /* "Change my details" (gnew) ke baad mobile stage par wapas */
+  var gnew=document.getElementById('gnew');
+  if(gnew)gnew.addEventListener('click',function(){gmsg.textContent='';showMobile();});
+
+  /* Customer ko shuru se sirf apna type-rate dikhe: card bante time cart
+     line nahi hoti, isliye purana paint normal rate dikha deta tha aur
+     type-rate qty/save par lagta tha. Yahan render/totals ke baad rate
+     input ko __rates4 ke effFor se sahi rate par paint kar dete hain.
+     Type ka naam kahin nahi likhta, sirf rakam badalti hai. */
+  function paintRates(){
+    try{
+      var R=window.__rates4,box=document.getElementById('olist');
+      if(!R||!box||typeof products==='undefined')return;
+      [].forEach.call(box.children,function(card){
+        var pid=card.dataset&&card.dataset.k;if(!pid)return;
+        var prod=null;
+        for(var i=0;i<products.length;i++)if(products[i].id===pid){prod=products[i];break;}
+        if(!prod)return;
+        var l=(typeof cart!=='undefined'&&cart.lines)?cart.lines[pid]:null;
+        if(l&&l.manualRate)return;   /* owner ka haath se likha rate na chhedo */
+        var rate=R.effFor(R.normRates(prod),prod.rate,pid);
+        var ri=card.querySelector('input[aria-label="Rate per piece"]');
+        if(ri&&document.activeElement!==ri&&ri.value!==String(rate||''))ri.value=rate||'';
+        if(l&&String(l.rate||'')!==String(rate||'')){l.rate=rate;l.ctype=R.curType();}
+      });
+    }catch(e){}
+  }
+  try{
+    if(typeof render==='function'){var origRender=render;
+      render=function(){var r=origRender.apply(this,arguments);paintRates();return r;};}
+  }catch(e){}
+  try{
+    if(typeof totals==='function'){var origTotals=totals;
+      totals=function(){paintRates();return origTotals.apply(this,arguments);};}
+  }catch(e){}
+  showMobile();
+  window.__easyLogin={showMobile:showMobile,showDetails:showDetails,
+    stage:function(){return stage},mobileLogin:mobileLogin,paintRates:paintRates};
+})();
+</script>
+<!-- /Sona easy-login update -->
 </body></html>
