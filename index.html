@@ -924,13 +924,25 @@ function renderCust(){
   const pend=devs.filter(d=>d.status==='pending').length;
   const nb=document.querySelector('#nav [data-v=customers]');if(nb)nb.textContent='👥 Customers'+(pend?' ('+pend+')':'');
   $('cpend').textContent=pend?'· '+pend+' waiting':'';
-  const setS=async(d,st,loc)=>{try{if(d.pid)await call({op:'setcust',id:d.pid,status:st,location:loc});else await call({op:'update',path:'devices/'+d.id,data:{status:st}});await refresh('devices');refresh('parties').catch(()=>{});say('')}catch(e){say('Could not change. Check the internet.')}};
+  const setS=async(d,st,loc,ctype)=>{try{
+      /* approval ke time chuna type pehle party par save karo; fail ho to
+         approval roko, taaki customer galat/bina type ke approve na ho */
+      if(st==='approved'&&ctype&&d.pid){try{await db.doc('parties/'+d.pid).update({ctype:ctype});const pp=parties.find(x=>x.id===d.pid);if(pp)pp.ctype=ctype}
+        catch(e){say('Type save nahi hua, isliye approval nahi kiya. Internet check karke phir Approve dabao.');return}}
+      if(d.pid)await call({op:'setcust',id:d.pid,status:st,location:loc});else await call({op:'update',path:'devices/'+d.id,data:{status:st}});await refresh('devices');refresh('parties').catch(()=>{});say('')}catch(e){say('Could not change. Check the internet.')}};
   $('clist2').replaceChildren(...[...devs].sort((a,b)=>(b.at||0)-(a.at||0)).map(d=>el('div',{className:'item'},
     el('div',{},el('b',{textContent:d.name||'?'}),' ',el('span',{className:'pill '+d.status,textContent:d.status}),d.cid?el('span',{className:'mut',textContent:' '+d.cid}):''),
     el('div',{className:'mut',textContent:[d.phone,d.town].filter(Boolean).join(' · ')+' · last seen '+ago(d.seen)}),
+    /* approval mangte hi type select: owner yahin D/W/P/R laga dega.
+       Customers tab owner-only hai (sales/customer ko nav hi nahi dikhta). */
+    ROLE==='owner'&&d.status!=='approved'&&d.status!=='revoked'&&d.pid?(()=>{const ts=el('select',{className:'ctype-sel appr-type',ariaLabel:'Customer type for '+(d.name||'customer')});
+      ts.append(el('option',{value:'',textContent:'Type choose karo'}));
+      [['D','D · Dealer'],['W','W · Wholesaler'],['P','P · Parlour'],['R','R · Retailer']].forEach(([v,t])=>ts.append(el('option',{value:v,textContent:t})));
+      const pc=String((parties.find(x=>x.id===d.pid)||{}).ctype||'').toUpperCase();if(['D','W','P','R'].includes(pc))ts.value=pc;
+      return el('label',{className:'ctype-lab'},'Customer type — D Dealer · W Wholesaler · P Parlour · R Retailer',ts)})():'',
     el('div',{className:'row'},
-      d.status!=='approved'&&d.status!=='revoked'&&d.pid&&locNames().length?(()=>{const ls=el('select',{ariaLabel:'Location for '+(d.name||'customer')});fillLoc(ls,d.town);const pl=(parties.find(x=>x.id===d.pid)||{}).location;if(pl&&locNames().includes(pl))ls.value=pl;ls.className='grow';return ls})():'',
-      d.status!=='approved'&&d.status!=='revoked'?el('button',{className:'fill grow',textContent:'Approve',onclick:ev=>{const sel=ev.target.parentNode.querySelector('select');setS(d,'approved',sel&&sel.value?sel.value:undefined)}}):'',
+      d.status!=='approved'&&d.status!=='revoked'&&d.pid&&locNames().length?(()=>{const ls=el('select',{ariaLabel:'Location for '+(d.name||'customer')});fillLoc(ls,d.town);const pl=(parties.find(x=>x.id===d.pid)||{}).location;if(pl&&locNames().includes(pl))ls.value=pl;ls.className='grow loc-sel';return ls})():'',
+      d.status!=='approved'&&d.status!=='revoked'?el('button',{className:'fill grow',textContent:'Approve',onclick:ev=>{const card=ev.target.closest('.item');const sel=card?card.querySelector('.loc-sel'):null;const ts=card?card.querySelector('.appr-type'):null;setS(d,'approved',sel&&sel.value?sel.value:undefined,ts&&ts.value?ts.value:undefined)}}):'',
       d.status==='pending'?el('button',{className:'grow',textContent:'Reject',onclick:()=>setS(d,'rejected')}):'',
       d.status!=='blocked'&&d.status!=='revoked'?el('button',{className:'grow',textContent:'Block',onclick:()=>setS(d,'blocked')}):''))));
   $('cempty2').textContent=devs.length?'':'No customer has opened the link yet.';
@@ -1630,7 +1642,8 @@ button:active,.btn:active{transform:scale(.98)}
     if(!t||!t.closest)return null;
     if(t.closest('#edit')){
       return [$('efile')&&labelOf($('efile')),$('ename'),$('emrp'),$('eoff'),$('erate'),
-              $('eset'),$('escheme'),$('esave')].filter(visible);
+              $('eset'),$('escheme'),$('erateD'),$('erateW'),$('erateP'),$('erateR'),
+              $('esave')].filter(visible);
     }
     if(t.closest('#szform')){
       var seq=[$('szphoto')&&labelOf($('szphoto')),$('szread'),$('szname')];
@@ -1959,4 +1972,868 @@ button:active,.btn:active{transform:scale(.98)}
 })();
 </script>
 <!-- /Sona capital names update -->
+<!-- Sona 4-rate update: D Dealer / W Wholesaler / P Parlour / R Retailer.
+     Product record gains rates:{d,w,p,r}; party record gains ctype:'D'|'W'|'P'|'R'.
+     Blank category rate falls back to the old single (normal) rate, so old
+     products/customers/orders keep working unchanged. Remove this whole
+     block (and the erateD/W/P/R ids in the keyboard sequence) to undo. -->
+<style id="sona-4rates">
+.rate4{display:grid;gap:8px;border:1px solid var(--acc);border-radius:10px;padding:10px}
+.rate4 h3{margin:0;font:600 15px var(--d);color:var(--acc)}
+.rate4 .g2{margin:0}
+.ctype-sel{width:auto;flex:none;padding:6px 8px;font-weight:700}
+.ctype-lab{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--mut);flex:none}
+.ctype-btn{flex:none;padding:4px 10px;font-size:12px}
+.ctype-box{display:flex;gap:8px;align-items:center;margin-top:6px}
+.ctype-box[hidden]{display:none}
+/* type/category internal hai: list me kabhi nahi dikhta, sirf customer banate time
+   aur 'Type badlo' dabane par khulta hai; customer ko kabhi nahi dikhega */
+body.cust .ctype-lab,body.cust .ctype-btn,body.cust .ctype-box{display:none!important}
+</style>
+<script id="sona-4rates-script">
+(function(){
+  'use strict';
+  var TYPES={D:'Dealer',W:'Wholesaler',P:'Parlour',R:'Retailer'};
+  var KEYS=['d','w','p','r'];
+  function nonblank(v){return v!==null&&v!==undefined&&String(v).trim()!==''}
+  function cleanRate(v){var s=String(v===null||v===undefined?'':v).trim();return /^\d*(\.\d*)?$/.test(s)?s:''}
+  /* Accept rates:{d,w,p,r}, rates:{D,W,P,R}, rates:[d,w,p,r] or flat
+     rateD/rateW/rateP/rateR (import files); always return {d,w,p,r} strings. */
+  function normRates(p){
+    var out={d:'',w:'',p:'',r:''};if(!p)return out;
+    var src=p.rates;
+    if(Array.isArray(src))KEYS.forEach(function(k,i){out[k]=cleanRate(src[i])});
+    else if(src&&typeof src==='object')KEYS.forEach(function(k){out[k]=cleanRate(src[k]!==undefined?src[k]:src[k.toUpperCase()])});
+    KEYS.forEach(function(k){
+      if(!nonblank(out[k]))out[k]=cleanRate(p['rate'+k.toUpperCase()]);
+    });
+    return out;
+  }
+  function typeOf(p){
+    var t=String((p&&(p.ctype||p.type))||'').trim().toUpperCase();
+    return TYPES[t]?t:'';
+  }
+  function badge(t){return t?t+' · '+TYPES[t]:''}
+  function curParty(){return parties.find(function(p){return p.id===cart.party})||null}
+  function curType(){
+    var p=curParty(),t=p?typeOf(p):'';
+    /* Customer self-order: approval par laga type backend ping ke ME me
+       bheje to rate chup-chaap usi type ka lagega, display kahin nahi.
+       ME me ctype na ho to Normal rate (purana behaviour). */
+    if(!t&&typeof ROLE!=='undefined'&&ROLE==='customer'&&typeof ME!=='undefined'&&ME)
+      t=typeOf(ME)||typeOf(ME.party);
+    return t;
+  }
+  /* Category rate first; blank category -> party's remembered rate (old
+     behaviour) -> old single normal rate. Never invents a 0. */
+  function effFor(rates,base,pid){
+    var t=curType();
+    if(t&&rates&&nonblank(rates[t.toLowerCase()]))return String(rates[t.toLowerCase()]).trim();
+    if(pid&&typeof PRATES!=='undefined'&&PRATES[pid]!==null&&PRATES[pid]!==undefined&&nonblank(PRATES[pid]))return String(PRATES[pid]);
+    return base===null||base===undefined?'':String(base);
+  }
+  function repriceLine(l){
+    if(!l)return false;
+    var t=curType();
+    /* A rate typed by hand in the order card stays, until the customer
+       type changes - then the new type's rate must apply (no stale rate). */
+    if(l.manualRate&&l.ctype===t)return false;
+    var next=effFor(l.rates||{},l.base,l.pid);
+    var changed=String(l.rate===null||l.rate===undefined?'':l.rate)!==next||l.ctype!==t||!!l.manualRate;
+    l.rate=next;l.ctype=t;delete l.manualRate;
+    return changed;
+  }
+  function enrichLine(l,p){
+    if(!l||!p)return;
+    l.rates=normRates(p);l.base=p.rate===null||p.rate===undefined?'':String(p.rate);
+  }
+  function repriceAll(){
+    var changed=false;
+    Object.values(cart.lines).forEach(function(l){
+      var p=products.find(function(x){return x.id===l.pid});
+      if(p)enrichLine(l,p);
+      if(repriceLine(l))changed=true;
+    });
+    if(changed)keep();
+    return changed;
+  }
+  /* Cart lines from another company (or from before this update) may not
+     carry their 4 rates yet; fetch just those product records once. */
+  var enriching=false;
+  function enrichMissing(){
+    if(enriching||!db)return Promise.resolve(false);
+    var t=curType();
+    var need=Object.values(cart.lines).filter(function(l){
+      return num(l.qty)>0&&l.cid&&l.pid&&!l.rates&&(!l._rt||Date.now()-l._rt>30000);
+    });
+    if(!need.length)return Promise.resolve(false);
+    enriching=true;
+    return Promise.all(need.map(function(l){
+      l._rt=Date.now();
+      return db.doc('companies/'+l.cid+'/products/'+l.pid).get().then(function(d){
+        if(d&&d.exists)enrichLine(l,d.data());else l.rates={d:'',w:'',p:'',r:''};
+      }).catch(function(){});
+    })).then(function(){
+      enriching=false;repriceAll();keep();render();return true;
+    });
+  }
+
+  /* ---------- order screen: type is PRIVATE ----------
+     The customer standing in front watches this mobile while the order is
+     taken, so the order screen must never show the type letter/label for
+     ANY role (owner/salesman/customer) — only the applicable rate amount.
+     Type lives only on the internal Parties screen. */
+  var oparty=$('oparty');
+  function paintOrderType(){
+    /* party dropdown: name (+town) only, strip any type suffix */
+    if(oparty)[].forEach.call(oparty.options,function(o){
+      var q=parties.find(function(x){return x.id===o.value});
+      if(q)o.textContent=q.name+(q.town?', '+q.town:'');
+    });
+  }
+
+  /* ---------- product edit form: 4 rate fields ---------- */
+  var editG2=document.querySelector('#edit .g2');
+  var rateInputs={};
+  if(editG2){
+    var box=el('div',{className:'rate4'},el('h3',{textContent:'4 rate — customer type ke hisab se'}),
+      el('p',{className:'mut',textContent:'D Dealer · W Wholesaler · P Parlour · R Retailer. Jo khali chhoda, us customer ko upar wala normal rate lagega. % less sirf normal rate bharta hai.'}));
+    var grid=el('div',{className:'g2'});
+    KEYS.forEach(function(k){
+      var inp=el('input',{id:'erate'+k.toUpperCase(),inputMode:'decimal',placeholder:'₹'});
+      rateInputs[k]=inp;
+      grid.append(el('label',{},k.toUpperCase()+' · '+TYPES[k.toUpperCase()]+' rate ₹',inp));
+    });
+    box.append(grid);editG2.after(box);
+    var erateLab=$('erate')&&$('erate').closest('label');
+    if(erateLab&&erateLab.firstChild)erateLab.firstChild.textContent='Normal rate per pc ₹';
+  }
+  var origOpenEdit=openEdit;
+  openEdit=function(p){
+    origOpenEdit(p);
+    var r=normRates(p);
+    KEYS.forEach(function(k){if(rateInputs[k])rateInputs[k].value=r[k]});
+    /* normal rate must show the product's own rate, not a cart/category rate */
+    if($('erate'))$('erate').value=p.rate||'';
+  };
+  $('esave').onclick=async function(){
+    var e=ed;if(!e||!db)return;$('esave').disabled=true;emsg('Saving…');
+    var data={};['name','mrp','off','rate','set','scheme'].forEach(function(k){data[k]=$('e'+k).value.trim()});
+    data.rates={};KEYS.forEach(function(k){data.rates[k]=rateInputs[k]?rateInputs[k].value.trim():''});
+    try{
+      if(e.dirty)data.photo=await upload(thumb($('ecanvas'),0,0,$('ecanvas').width,$('ecanvas').height,1400));
+      if(await write(db.doc('companies/'+e.cid+'/products/'+e.id).update(data))){
+        cartApply(e.id,data);if(ed===e)closeEdit();say('');render();
+        toast('Changes saved: '+(data.name||'product'),data.photo);
+      }else emsg('Not saved. Check internet and try again.');
+    }catch(x){emsg('Not saved. Try again.')}
+    $('esave').disabled=false;
+  };
+
+  /* ---------- companies list cards: 4 rate fields (keyboard flow follows DOM) ---------- */
+  var origAdminCard=adminCard;
+  adminCard=function(p){
+    var n=origAdminCard(p),cur=p,inputs={};
+    var g2=n.querySelector('.g2');
+    if(g2){
+      var box=el('div',{className:'rate4'},el('h3',{textContent:'4 rate — D Dealer · W Wholesaler · P Parlour · R Retailer'}),
+        el('p',{className:'mut',textContent:'Khali = normal rate lagega.'}));
+      var grid=el('div',{className:'g2'});
+      KEYS.forEach(function(k){
+        var inp=el('input',{inputMode:'decimal',placeholder:'₹',ariaLabel:k.toUpperCase()+' '+TYPES[k.toUpperCase()]+' rate'});
+        inputs[k]=inp;
+        inp.onchange=function(){
+          var rates={};KEYS.forEach(function(j){rates[j]=inputs[j].value.trim()});
+          saveProduct(cid,cur,{rates:rates});
+        };
+        grid.append(el('label',{},k.toUpperCase()+' · '+TYPES[k.toUpperCase()]+' rate ₹',inp));
+      });
+      box.append(grid);g2.after(box);
+    }
+    var origUpd=n.upd;
+    n.upd=function(r){
+      cur=r;origUpd(r);
+      var rates=normRates(r);
+      KEYS.forEach(function(k){if(inputs[k]&&document.activeElement!==inputs[k])inputs[k].value=rates[k]});
+    };
+    return n;
+  };
+
+  /* bulk % note: it fills the normal rate only, category rates stay */
+  var bapply=$('bapply');
+  if(bapply)bapply.after(el('p',{className:'mut',textContent:'Ye % sirf normal rate bharega — D/W/P/R rate jaise bhare hain waise hi rahenge.'}));
+
+  /* ---------- add customer: type selector ---------- */
+  var ptype=el('select',{id:'ptype',ariaLabel:'Customer type'});
+  ptype.append(el('option',{value:'',textContent:'Type choose karo (D/W/P/R)'}));
+  Object.keys(TYPES).forEach(function(t){ptype.append(el('option',{value:t,textContent:badge(t)}))});
+  var pnameLab=$('pname')&&$('pname').closest('label');
+  if(pnameLab)pnameLab.after(el('label',{className:'ctype-lab'},'Customer type — D Dealer · W Wholesaler · P Parlour · R Retailer',ptype));
+  $('padd').onclick=async function(){
+    var name=$('pname').value.trim(),m=NORM10($('pphone').value),ctype=canChangeType()?ptype.value:'';
+    if(!db)return say('Not connected yet.');
+    if(!name)return say('Type the customer name.');
+    if(!okMobile(m))return say('Type a correct 10-digit mobile number.');
+    var r=db.collection('parties').doc();
+    try{
+      await r.set({name:name,town:$('ptown').value.trim(),phone:m,address:$('paddr').value.trim(),location:$('ploc').value||$('ptown').value.trim(),ctype:ctype});
+      await refresh('parties');
+      ['pname','ptown','pphone','paddr'].forEach(function(i){$(i).value=''});ptype.value='';
+      cart.party=r.id;keep();render();
+      say(name+' added and selected for the order.');
+    }catch(e){
+      if(e.code==='duplicate'&&e.res&&e.res.existing){
+        var x=e.res.existing;
+        /* same mobile already saved: select that customer, and apply the
+           chosen type to him if one was chosen here */
+        if(ctype&&typeOf(x)!==ctype){
+          try{await db.doc('parties/'+x.id).update({ctype:ctype})}catch(_e){}
+        }
+        await refresh('parties').catch(function(){});
+        cart.party=x.id;keep();render();
+        say('This mobile already belongs to '+x.name+' ('+x.cid+'). That customer is selected. No duplicate was created.');
+      }else say(errText(e));
+    }
+  };
+
+  /* ---------- parties list: type chhupa rehta hai, 'Type badlo' dabane par hi khulta hai ---------- */
+  function canChangeType(){return typeof ROLE==='undefined'||ROLE==='owner'||ROLE==='sales'}
+  function typeSelect(getCur,onSaved){
+    var sel=el('select',{className:'ctype-sel',ariaLabel:'Customer category'});
+    /* options sirf chooser khulne par bante hain, band hote hi hat jate hain,
+       taaki list me type ka koi nishan na rahe */
+    sel.fillOptions=function(){
+      sel.replaceChildren();
+      sel.append(el('option',{value:'',textContent:'Type?'}));
+      Object.keys(TYPES).forEach(function(t){sel.append(el('option',{value:t,textContent:badge(t)}))});
+      sel.value=typeOf(getCur());
+    };
+    sel.clearOptions=function(){sel.replaceChildren()};
+    sel.onchange=async function(){
+      var cur=getCur(),v=sel.value,old=typeOf(cur);
+      if(!canChangeType()){sel.value=old;say('Customer apni category nahi badal sakta.');return}
+      if(v===old)return;
+      sel.disabled=true;
+      try{
+        await db.doc('parties/'+cur.id).update({ctype:v});
+        cur.ctype=v; /* optimistic local copy; snapshot refresh follows */
+        say('Category save ho gayi — agle order se naya rate lagega. Purane saved order nahi badlenge.');
+        if(onSaved)onSaved();
+        render();
+      }catch(e){
+        sel.value=old;say(errText(e));
+      }
+      sel.disabled=false;
+    };
+    return sel;
+  }
+  var origPartyCard=partyCard;
+  partyCard=function(p){
+    var n=origPartyCard(p),cur=p;
+    var row=n.querySelector('.line');
+    var box=el('div',{className:'ctype-box',hidden:true});
+    var sel=typeSelect(function(){return cur},function(){collapse()});
+    var closeBtn=el('button',{className:'ctype-btn',textContent:'Band karo'});
+    var labTxt=el('span');
+    var lab=el('label',{className:'ctype-lab'},labTxt,sel);
+    function collapse(){box.hidden=true;sel.clearOptions();labTxt.textContent=''}
+    closeBtn.onclick=collapse;
+    box.append(lab,closeBtn);
+    var btn=el('button',{className:'ctype-btn',textContent:'Type badlo'});
+    btn.onclick=function(){
+      if(!canChangeType())return;
+      if(box.hidden){sel.fillOptions();labTxt.textContent='Type:';box.hidden=false}
+      else collapse();
+    };
+    if(row&&canChangeType()){
+      row.append(btn);
+      n.append(box);
+    }
+    var origUpd=n.upd;
+    n.upd=function(r){
+      cur=r;origUpd(r);
+      /* chooser khula ho to current type fresh rakho; band ho to kuch nahi dikhta */
+      if(!box.hidden&&document.activeElement!==sel)sel.value=typeOf(r);
+    };
+    return n;
+  };
+
+  /* ---------- order card: price by selected customer's type ---------- */
+  var origOrderCard=orderCard;
+  orderCard=function(p){
+    var n=origOrderCard(p);
+    var ri=n.querySelector('input[aria-label="Rate per piece"]');
+    if(ri)ri.addEventListener('input',function(){
+      var l=cart.lines[n.dataset.k]||cart.lines[p.id];
+      if(l){l.manualRate=true;l.ctype=curType();keep()}
+    });
+    var origUpd=n.upd;
+    n.upd=function(r){
+      origUpd(r);
+      var l=cart.lines[r.id];
+      if(!l)return;
+      enrichLine(l,r);
+      var before=String(l.rate===null||l.rate===undefined?'':l.rate);
+      repriceLine(l);
+      if(ri&&document.activeElement!==ri)ri.value=l.rate||'';
+      var amt=n.querySelector('.amt');
+      if(amt)amt.textContent=rs(calc(l).net);
+      var mrpEl=n.querySelector('.info .mut');
+      if(mrpEl){
+        /* rate amount only — never which group it came from */
+        mrpEl.textContent='MRP '+(r.mrp?'₹'+r.mrp:'-')+' · set '+(num(r.set)||1)+' pc'+
+          (nonblank(l.rate)?' · rate ₹'+l.rate:'');
+      }
+      if(before!==String(l.rate||''))keep();
+    };
+    return n;
+  };
+
+  /* ---------- cart list shows the applied rate amount only ---------- */
+  var origTotals=totals;
+  totals=function(){
+    origTotals();
+    var ls=chosen(),box=$('cartlist');
+    if(!box)return;
+    [].forEach.call(box.children,function(row,i){
+      var l=ls[i],span=row.querySelector('span');
+      if(l&&span&&span.textContent.indexOf(' @ ₹')<0)
+        span.textContent+=' · @ ₹'+(l.rate||'-');
+    });
+  };
+
+  /* ---------- render: reprice silently before painting ---------- */
+  var origRender=render;
+  render=function(){
+    repriceAll();
+    origRender();
+    paintOrderType();
+    enrichMissing();
+  };
+
+  /* product saved (admin card / bulk % / edit): cart follows new rates,
+     bulk % changes normal rate only - category rates are untouched */
+  var origCartApply=cartApply;
+  cartApply=function(id,d){
+    origCartApply(id,d);
+    var l=cart.lines[id];
+    if(l){
+      if(d.rates)l.rates=normRates(d);
+      if('rate' in d)l.base=d.rate===null||d.rate===undefined?'':String(d.rate);
+      repriceLine(l);keep();
+    }
+  };
+  var origSaveProduct=saveProduct;
+  saveProduct=function(c,old,change){
+    if(change&&change.rates)change=Object.assign({},change,{rates:normRates(change)});
+    return origSaveProduct(c,old,change);
+  };
+
+  /* remembered party rates must not overwrite a hand-typed rate or a
+     category rate; render() above reapplies the category rate after load */
+  var origLoadPartyRates=loadPartyRates;
+  loadPartyRates=async function(){
+    var manual={};
+    Object.values(cart.lines).forEach(function(l){if(l.manualRate)manual[l.pid]={rate:l.rate,ctype:l.ctype}});
+    await origLoadPartyRates();
+    Object.values(cart.lines).forEach(function(l){
+      var m=manual[l.pid];
+      if(m&&m.ctype===curType()){l.rate=m.rate;l.manualRate=true;l.ctype=m.ctype}
+    });
+    repriceAll();keep();render();
+  };
+
+  /* ---------- save order: reprice first, snapshot type on the order ---------- */
+  $('save').onclick=async function(){
+    var p=curParty();
+    if(!db)return say('Not connected, so the order cannot be saved yet.');
+    if(!p)return say('Choose the party first.');
+    if(!chosen().length)return say('Add quantity to at least one product.');
+    $('save').disabled=true;
+    try{
+      await enrichMissing();
+      repriceAll();keep();totals();
+      var ls=chosen();
+      var lines=await Promise.all(ls.map(async function(l){
+        return Object.assign({},l,{photo:String(l.photo||'').startsWith('data:')?await small(l.photo):l.photo||''});
+      }));
+      var j=await db.collection('orders').doc().set({pid:p.id,party:p.name,town:p.town||'',phone:p.phone||'',ctype:curType(),date:today(),at:Date.now(),net:total(ls).net,lines:lines});
+      var o=j&&j.order;if(!o)throw new Error('no order');
+      cart={party:window.CUSTOMER?'me':'',lines:{}};keep();$('olist').replaceChildren();
+      say(ROLE==='customer'?'Order sent to the owner. Thank you!':'Order saved.');
+      view(ROLE==='customer'?'order':'orders');render();showOrderDone(o);
+    }catch(e){
+      say(e&&e.code==='quota_exceeded'?'Online storage is full. Delete old orders or unused products, then try again.':errText(e));
+    }
+    $('save').disabled=false;
+  };
+
+  /* WhatsApp/PDF order copy and saved-order headings carry NO type:
+     the copy goes to the customer, and order lists may be seen by him too.
+     ctype stays only as an internal field on the saved order record. */
+
+  /* ---------- import JSON: old {rate} files and new {rates} files ---------- */
+  $('fimp').onchange=async function(){
+    var f=$('fimp').files[0];$('fimp').value='';if(!f)return;
+    var m=$('bimpmsg'),b=$('bimp');b.disabled=true;
+    try{
+      var j=JSON.parse(await f.text());if(!j.companies)throw 0;
+      var nc=0,np=0,skip=0,upd=0;
+      for(var ci=0;ci<j.companies.length;ci++){
+        var c=j.companies[ci];m.textContent='Company: '+c.name;
+        var cur=companies.find(function(x){return x.name.trim().toLowerCase()===c.name.trim().toLowerCase()});
+        var cid2=cur&&cur.id;
+        if(!cid2){var r0=db.collection('companies').doc();await r0.set({name:c.name,pct:c.pct||''});cid2=r0.id;nc++}
+        /* existing products by name|mrp -> doc ids (for photo-only update) */
+        var have=new Map();
+        (await db.collection('companies/'+cid2+'/products').get()).docs.forEach(function(d){
+          var k=(d.data().name||'').trim().toLowerCase()+'|'+(d.data().mrp||'');
+          if(!have.has(k))have.set(k,[]);have.get(k).push(d.id)});
+        var seq=0;
+        for(var pi=0;pi<c.products.length;pi++){
+          var p=c.products[pi],key=(p.name||'').trim().toLowerCase()+'|'+(p.mrp||'');
+          if(p.name&&have.has(key)){
+            /* updatePhotos file: replace ONLY the photo of the existing
+               product(s). Rate/rates/MRP/hidden/scheme stay untouched,
+               no duplicate is created. Upload fail = old photo stays. */
+            if(j.updatePhotos&&p.photo){
+              m.textContent=c.name+': photo update '+(upd+1)+'…';
+              var u2='';try{var b2=await (await fetch(p.photo)).blob();u2=(await assets.upload(b2)).url}catch(e){}
+              if(u2){for(var di=0;di<have.get(key).length;di++)
+                await db.collection('companies/'+cid2+'/products').doc(have.get(key)[di]).update({photo:u2});
+                upd++;continue}
+            }
+            skip++;continue}
+          m.textContent=c.name+': '+(np+1)+' saved…';
+          var url='';
+          if(p.photo){try{var bl=await (await fetch(p.photo)).blob();url=(await assets.upload(bl)).url}catch(e){}}
+          await db.collection('companies/'+cid2+'/products').doc().set({name:p.name,mrp:p.mrp,off:p.off,rate:p.rate,rates:normRates(p),set:p.set,scheme:p.scheme,photo:url,at:Date.now()+(seq++)});
+          np++;
+        }
+      }
+      m.textContent='Done: '+nc+' new companies, '+np+' products added, '+upd+' photos updated, '+skip+' already there.';
+    }catch(e){m.textContent='Import failed. Choose the file exported from the Claude app and try again.'}
+    b.disabled=false;
+  };
+
+  /* exposed for verification tests */
+  window.__rates4={TYPES:TYPES,normRates:normRates,typeOf:typeOf,effFor:effFor,
+    repriceLine:repriceLine,repriceAll:repriceAll,curType:curType,badge:badge};
+})();
+</script>
+<!-- /Sona 4-rate update -->
+<!-- Sona Hide/Unhide update: stock nahi hai to product hide karo.
+     Order list me product ke neeche Hide/Unhide button; naam dikhta rahega
+     lekin photo nahi dikhegi (compact row, scrolling fast rahegi),
+     hidden product order me nahi lagega, aur jab tak Unhide na dabao
+     hidden hi rahega (reload / edit / import se apne aap nahi khulega).
+     Hide/Unhide sirf owner aur salesman kar sakte hain, customer nahi.
+     Is poore block ko hatane se ye feature band ho jayega. -->
+<style id="sona-hide">
+.hide-row{display:grid;gap:6px;margin-top:8px}
+.hide-badge{display:inline-block;justify-self:start;background:#b91c1c;color:#fff;border-radius:999px;padding:2px 10px;font-size:13px;font-weight:700}
+.hide-btn{width:100%;min-height:44px;font-size:16px;font-weight:700;border-radius:10px}
+/* customer ko Hide/Unhide button dikhega hi nahi (owner + salesman ke liye hai) */
+body.cust .hide-btn{display:none!important}
+/* hidden = compact row: photo aur qty/rate fields DOM se hi hat jate hain
+   (neeche script me), sirf naam + badge + Unhide button dikhta hai,
+   taaki lambi list me scrolling fast rahe */
+.is-hidden-prod{outline:2px dashed #b91c1c;outline-offset:-2px;padding:8px!important;gap:6px!important}
+.is-hidden-prod .hide-row{display:flex;align-items:center;gap:8px;margin-top:0}
+.is-hidden-prod .hide-badge{flex:none}
+.is-hidden-prod .hide-btn{flex:1;width:auto;min-height:40px}
+.is-hidden-prod .info .mut,.is-hidden-prod .info .amt,.is-hidden-prod .info button.small{display:none}
+#clist .is-hidden-prod .top>div label+label{display:none}
+/* Hidden product list: order screen par button (owner + salesman),
+   customer ko button aur list dono nahi dikhte */
+#hidden-open{width:100%;min-height:44px;font-size:16px;font-weight:700;color:#b91c1c;border-color:#b91c1c}
+body.cust #hidden-open,body.cust #hidden-box{display:none!important}
+#hidden-box{position:fixed;inset:0;z-index:28;background:#000b;display:grid;place-items:center;padding:16px}
+#hidden-box[hidden]{display:none!important}
+#hidden-panel{background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:14px;padding:16px;display:grid;gap:10px;width:min(100%,560px);max-height:88vh;grid-template-rows:auto auto auto minmax(0,1fr) auto}
+#hidden-panel h2{margin:0}
+#hidden-list{overflow:auto;display:grid;gap:6px;align-content:start;min-height:60px}
+.hidden-co{font:700 15px var(--d);color:var(--acc);border-top:2px solid var(--line);padding-top:10px;margin-top:4px}
+.hidden-co:first-child{border-top:0;padding-top:0;margin-top:0}
+.hidden-item{display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:8px}
+.hidden-item .grow{flex:1;min-width:0;overflow-wrap:anywhere}
+.hidden-item button{flex:none;min-height:44px;font-weight:700}
+</style>
+<script id="sona-hide-script">
+(function(){
+  'use strict';
+  function isHidden(p){return !!p&&(p.hidden===true||p.hidden==='true'||p.hidden===1)}
+  /* owner aur salesman hide/unhide kar sakte hain, customer nahi */
+  function canToggle(){return typeof ROLE==='undefined'||ROLE==='owner'||ROLE==='sales'}
+
+  /* Hide/Unhide save hota hai product record par hi (hidden:true/false),
+     usi update path se jisse rate/name save hote hain - isliye reload,
+     dusre phone aur backup/restore me bhi waisa hi rahega. Kahin bhi
+     auto-unhide nahi hai: sirf Unhide dabane se khulega. */
+  /* companyId: product kis company ka hai (hidden list se dusri company
+     ka product bhi unhide hota hai, isliye sirf current cid par bharosa
+     nahi). quiet: hidden list ke andar message wahi dikhta hai. */
+  async function toggle(cur,btn,companyId,quiet){
+    if(!canToggle()){say('Customer product hide/unhide nahi kar sakta — sirf owner aur salesman kar sakte hain.');return false}
+    if(!db){say('Not connected yet.');return false}
+    var at=companyId||cid;
+    var next=!isHidden(cur);
+    if(btn)btn.disabled=true;
+    var ok=await write(db.doc('companies/'+at+'/products/'+cur.id).update({hidden:next}));
+    if(btn)btn.disabled=false;
+    if(!ok)return false; /* write() ne error bata diya; purani halat hi rahegi */
+    cur.hidden=next;
+    if(at===cid){
+      var inList=products.find(function(x){return x.id===cur.id});
+      if(inList)inList.hidden=next;
+    }
+    cacheSync(at,cur,next);
+    var removed=false;
+    if(next&&cart.lines[cur.id]&&num(cart.lines[cur.id].qty)>0&&(!cart.lines[cur.id].cid||cart.lines[cur.id].cid===at)){
+      delete cart.lines[cur.id];keep();removed=true;
+    }
+    if(!quiet)say(next
+      ?(cur.name||'Product')+' hidden kar diya — stock nahi hai, ab ye order me nahi lagega.'+(removed?' Cart me tha, wahan se bhi hata diya.':'')+' Stock aane par Unhide dabana.'
+      :(cur.name||'Product')+' unhide kar diya — ab order me lagega.');
+    render();
+    return true;
+  }
+  function hideRow(getCur){
+    var badge=el('span',{className:'hide-badge',textContent:'🙈 Hidden · Stock nahi hai'});
+    /* button par .own class NAHI hai: owner aur salesman dono ko dikhega
+       (salesman ko order list par; Companies screen salesman ko waise bhi
+       nahi dikhti). Customer ke liye upar CSS se button band hai, aur
+       toggle() bhi customer ko rokta hai. Isse salesman ko product
+       edit/delete/rate badalne ki koi nayi power nahi milti. */
+    var btn=el('button',{className:'hide-btn',type:'button'});
+    btn.onclick=function(){return toggle(getCur(),btn)};
+    var row=el('div',{className:'hide-row'},badge,btn);
+    row.paint=function(p){
+      var h=isHidden(p);
+      badge.hidden=!h;
+      btn.textContent=h?'👁 Unhide karo (stock aa gaya)':'🙈 Hide karo (stock nahi hai)';
+      btn.setAttribute('aria-pressed',h?'true':'false');
+      return h;
+    };
+    return row;
+  }
+
+  /* Hidden hote hi photo/qty/rate wale hisse card se nikaal diye jate
+     hain (sirf chhupaye nahi) - photo ka src bhi hata dete hain taaki
+     load bhi na ho, aur card ek compact row ban jata hai: naam + badge
+     + Unhide. Unhide par sab hisse apni purani jagah wapas aa jate hain.
+     Visible product ka photo size/layout bilkul nahi badalta. */
+  function has(c,cls){return !!(c.classList&&c.classList.contains(cls))}
+  function kids(n,pred){return [].filter.call(n.children||[],pred)}
+  function collapser(pick){
+    var saved=[];
+    return function(h){
+      if(h&&!saved.length){
+        pick().forEach(function(x){
+          if(x&&x.parentNode){
+            saved.push({x:x,parent:x.parentNode,next:x.nextSibling});
+            x.remove();
+            if(x.tagName==='IMG')x.removeAttribute('src');
+          }
+        });
+      }else if(!h&&saved.length){
+        saved.slice().reverse().forEach(function(sv){
+          sv.parent.insertBefore(sv.x,sv.next&&sv.next.parentNode===sv.parent?sv.next:null);
+        });
+        saved=[];
+      }
+    };
+  }
+
+  /* ---------- order list: product ke neeche button, naam hamesha dikhega ---------- */
+  var origOrderCard=orderCard;
+  orderCard=function(p){
+    var n=origOrderCard(p),cur=p;
+    var row=hideRow(function(){return cur});
+    n.append(row); /* card ke sabse neeche, product ke neeche */
+    var collapse=collapser(function(){
+      return kids(n,function(c){
+        return c.tagName==='IMG'||c.tagName==='DETAILS'||has(c,'ph')||has(c,'ctl');
+      });
+    });
+    var origUpd=n.upd;
+    n.upd=function(r){
+      cur=r;origUpd(r);
+      var h=row.paint(r);
+      n.classList.toggle('is-hidden-prod',h);
+      /* hidden hai to photo + quantity/rate/scheme card se hat jayenge,
+         sirf naam + badge + Unhide ki compact row rahegi */
+      collapse(h);
+      n.querySelectorAll('.ctl input,.ctl button,details input').forEach(function(c){c.disabled=h});
+    };
+    return n;
+  };
+
+  /* ---------- companies list: wahi button + badge (owner management) ---------- */
+  var origAdminCard=adminCard;
+  adminCard=function(p){
+    var n=origAdminCard(p),cur=p;
+    var row=hideRow(function(){return cur});
+    n.append(row);
+    /* hidden par photo, rate fields, 4-rate box, Edit/Delete button hat
+       jayenge; naam (input) + badge + Unhide rahega. Unhide karte hi
+       edit wale saare hisse wapas aa jayenge. */
+    var collapse=collapser(function(){
+      var top=kids(n,function(c){return has(c,'top')})[0];
+      var out=kids(n,function(c){
+        return c.tagName==='BUTTON'||has(c,'g2')||has(c,'rate4');
+      });
+      if(top)out=out.concat(kids(top,function(c){
+        return c.tagName==='IMG'||has(c,'ph');
+      }));
+      return out;
+    });
+    var origUpd=n.upd;
+    n.upd=function(r){
+      cur=r;origUpd(r);
+      var h=row.paint(r);
+      n.classList.toggle('is-hidden-prod',h);
+      collapse(h);
+      /* rate/name/photo edit karne se hidden nahi khulta - edit wale
+         save me hidden field jata hi nahi, purani value bani rehti hai */
+    };
+    return n;
+  };
+
+  /* ---------- grouped sizes: har size apna card hai, hidden size
+       compact row banega; visible size ka photo/card waisa hi rahega.
+       Saare size hidden hon to group ki badi photo bhi hat jayegi. ---- */
+  function allHidden(r){
+    return !!(r&&r.members&&r.members.length&&r.members.every(isHidden));
+  }
+  if(typeof orderGroup==='function'){
+    var origOrderGroup=orderGroup;
+    orderGroup=function(r0){
+      var n=origOrderGroup(r0);
+      var collapse=collapser(function(){
+        return kids(n,function(c){return c.tagName==='IMG'||has(c,'ph')});
+      });
+      var origUpd=n.upd;
+      n.upd=function(r){origUpd(r);collapse(allHidden(r))};
+      return n;
+    };
+  }
+  if(typeof adminGroup==='function'){
+    var origAdminGroup=adminGroup;
+    adminGroup=function(r0){
+      var n=origAdminGroup(r0);
+      var collapse=collapser(function(){
+        var top=kids(n,function(c){return has(c,'top')})[0];
+        if(!top)return[];
+        var out=kids(top,function(c){return c.tagName==='IMG'||has(c,'ph')});
+        var div=kids(top,function(c){return c.tagName==='DIV'})[0];
+        if(div)out=out.concat(kids(div,function(c){return c.tagName==='BUTTON'}));
+        return out;
+      });
+      var origUpd=n.upd;
+      n.upd=function(r){origUpd(r);collapse(allHidden(r))};
+      return n;
+    };
+  }
+
+  /* ---------- render: hidden product cart me nahi rahega;
+       customer ko hidden product dikhega hi nahi ---------- */
+  var origRender=render;
+  render=function(){
+    /* current company ke live products se hidden cache/count taza rakho
+       (dusre phone se hide/unhide hua ho to bhi count sahi rahe) */
+    if(hiddenCache&&canToggle()&&cid&&typeof loaded!=='undefined'&&loaded.products){
+      hiddenCache=hiddenCache.filter(function(e){return e.cid!==cid})
+        .concat(products.filter(isHidden).map(function(p){return{cid:cid,company:companyName(cid),p:p}}));
+    }
+    paintCount();
+    var removed=[];
+    Object.values(cart.lines).forEach(function(l){
+      var p=products.find(function(x){return x.id===l.pid});
+      if(p&&isHidden(p)&&num(l.qty)>0){removed.push(l.name||p.name||'Product');delete cart.lines[l.pid]}
+    });
+    if(removed.length){
+      keep();
+      say('Hidden product cart se hata diya (stock nahi hai): '+removed.join(', '));
+    }
+    if(typeof ROLE!=='undefined'&&ROLE==='customer'){
+      var all=products;
+      products=all.filter(function(p){return !isHidden(p)});
+      try{origRender()}finally{products=all}
+    }else origRender();
+  };
+
+  /* ---------- save se pehle aakhri check: dusri company ka hidden
+       product bhi galti se order me na jaye ---------- */
+  var origSave=$('save').onclick;
+  $('save').onclick=async function(){
+    var bad=[];
+    var ls=chosen();
+    for(var i=0;i<ls.length;i++){
+      var l=ls[i],p=products.find(function(x){return x.id===l.pid});
+      if(p){if(isHidden(p))bad.push(l);continue}
+      if(db&&l.cid&&l.pid){
+        try{
+          var d=await db.doc('companies/'+l.cid+'/products/'+l.pid).get();
+          if(d&&d.exists&&isHidden(d.data()))bad.push(l);
+        }catch(e){/* network dikkat ho to purana save hi error batayega */}
+      }
+    }
+    if(bad.length){
+      bad.forEach(function(l){delete cart.lines[l.pid]});
+      keep();render();
+      say('Ye product hidden hai (stock nahi hai), order me nahi jayega: '+
+        bad.map(function(l){return l.name||'Product'}).join(', ')+
+        '. Cart se hata diya hai — check karke dobara Save karo.');
+      return;
+    }
+    return origSave.apply(this,arguments);
+  };
+
+  /* ---------- Hidden product list (company-wise) ----------
+     Saari companies ke hidden product ek jagah, company ki heading ke
+     neeche group karke, taaki stock aane par company-company dhundhna
+     na pade. Owner + salesman ke liye hai; customer ko button/list
+     dikhte hi nahi aur function bhi customer ko rokta hai.
+     Data: companies[] memory me hai, products sirf current company ke
+     load hote hain, isliye list khulne par har company ke products
+     existing db.collection(...).get() se laate hain (koi naya endpoint
+     nahi). Ek baar load ho jaye to cache se turant khulta hai aur
+     peeche se fresh data aa jata hai; isi session ke hide/unhide
+     cache me turant jud/ghat jate hain. Count tabhi number me dikhta
+     hai jab data aa chuka ho - pehle khulne se pehle sirf
+     "Hidden product" likha aata hai, galat number kabhi nahi. */
+  var hiddenCache=null; /* null = abhi pata nahi; [] = koi hidden nahi */
+  var hiddenComplete=false,hiddenLoading=false;
+  var openBtn=null,boxEl=null,listEl=null,statusEl=null,searchEl=null,retryBtn=null;
+  function companyName(id){
+    var c=(typeof companies!=='undefined'?companies:[]).find(function(x){return x.id===id});
+    return c?(c.name||'Company'):'Company';
+  }
+  function paintCount(){
+    if(!openBtn)return;
+    openBtn.textContent='🙈 Hidden product'+(!hiddenCache?'':' ('+hiddenCache.length+(hiddenComplete?'':'+')+')');
+  }
+  function cacheSync(at,cur,next){
+    if(!hiddenCache){paintCount();return}
+    hiddenCache=hiddenCache.filter(function(e){return!(e.cid===at&&e.p.id===cur.id)});
+    if(next)hiddenCache.push({cid:at,company:companyName(at),p:cur});
+    paintCount();
+  }
+  function setStatus(t,retry){
+    if(statusEl){statusEl.textContent=t||'';statusEl.hidden=!t}
+    if(retryBtn)retryBtn.hidden=!retry;
+  }
+  function paintList(){
+    if(!listEl)return;
+    var q=searchEl?searchEl.value.trim().toLowerCase():'';
+    var rows=(hiddenCache||[]).filter(function(e){
+      return !q||((e.company||'')+' '+(e.p.name||'')).toLowerCase().indexOf(q)>=0;
+    });
+    /* company-wise group: heading (count ke saath) + uske product,
+       phir agli company. Jis company ka koi hidden/matching product
+       nahi, uski heading aati hi nahi. */
+    var groups={};
+    rows.forEach(function(e){(groups[e.cid]=groups[e.cid]||[]).push(e)});
+    var kids=[];
+    Object.keys(groups).sort(function(a,b){return companyName(a).localeCompare(companyName(b))}).forEach(function(id){
+      var items=groups[id].slice().sort(function(a,b){return (a.p.name||'').localeCompare(b.p.name||'')});
+      kids.push(el('div',{className:'hidden-co',textContent:companyName(id)+' — '+items.length+' hidden'}));
+      items.forEach(function(e){
+        var un=el('button',{type:'button',textContent:'👁 Unhide karo'});
+        un.onclick=async function(){
+          var ok=await toggle(e.p,un,e.cid,true);
+          if(ok)setStatus((e.p.name||'Product')+' unhide kar diya — ab order me lagega.');
+          else setStatus('Unhide nahi hua. Internet check karke dobara try karo.',false);
+          paintList();
+        };
+        kids.push(el('div',{className:'hidden-item'},
+          el('span',{className:'grow',textContent:(e.p.name||'Product')+(e.p.mrp?' · MRP ₹'+e.p.mrp:'')}),un));
+      });
+    });
+    if(!kids.length){
+      kids.push(el('p',{className:'mut',textContent:q
+        ?'Search se koi hidden product nahi mila.'
+        :'Koi product hidden nahi hai 👍'}));
+    }
+    listEl.replaceChildren.apply(listEl,kids);
+  }
+  async function loadHidden(){
+    if(hiddenLoading)return;
+    if(!db){setStatus('Abhi connect nahi hua hai. Thodi der me dobara try karo.',true);return}
+    var cs=(typeof companies!=='undefined'?companies:[]).slice()
+      .sort(function(a,b){return (a.name||'').localeCompare(b.name||'')});
+    if(!cs.length){setStatus('Company list abhi load ho rahi hai. Thodi der me dobara try karo.',true);return}
+    hiddenLoading=true;
+    var out=[],failed=[];
+    for(var i=0;i<cs.length;i++){
+      var c=cs[i];
+      if(hiddenCache===null)setStatus('Hidden product dhundh rahe hain… company '+(i+1)+'/'+cs.length+' ('+(c.name||'')+')');
+      try{
+        var ps;
+        if(c.id===cid&&typeof loaded!=='undefined'&&loaded.products)ps=products;
+        else{
+          var snap=await db.collection('companies/'+c.id+'/products').get();
+          ps=snap.docs.map(function(d){var o=d.data()||{};o.id=d.id;return o});
+        }
+        ps.filter(isHidden).forEach(function(p){out.push({cid:c.id,company:c.name||'Company',p:p})});
+      }catch(e){failed.push(c.name||'Company')}
+    }
+    hiddenLoading=false;
+    if(failed.length===cs.length&&hiddenCache===null){
+      setStatus('Hidden product load nahi hue. Internet check karke dobara try karo.',true);
+      paintList();return;
+    }
+    hiddenCache=out;hiddenComplete=!failed.length;
+    paintCount();paintList();
+    if(failed.length)setStatus('Kuch company load nahi hui: '+failed.join(', ')+'. Dobara try karo.',true);
+    else if(hiddenCache.length)setStatus('Stock aa gaya ho to product ke saamne Unhide dabao — wo phir order me lagne lagega.');
+    else setStatus('');
+  }
+  function openHidden(){
+    if(!canToggle())return say('Customer hidden product nahi dekh sakta — sirf owner aur salesman dekh sakte hain.');
+    if(!boxEl)return;
+    boxEl.hidden=false;
+    if(hiddenCache!==null){paintList();setStatus('List update ho rahi hai…')}
+    else if(listEl)listEl.replaceChildren(el('p',{className:'mut',textContent:'Loading…'}));
+    loadHidden();
+  }
+  function closeHidden(){if(boxEl)boxEl.hidden=true}
+  (function buildHiddenUI(){
+    var search=$('osearch');
+    if(!search||typeof document==='undefined'||!document.body)return;
+    openBtn=el('button',{id:'hidden-open',type:'button',textContent:'🙈 Hidden product'});
+    openBtn.onclick=openHidden;
+    /* order screen par search ke theek neeche: owner aur salesman
+       dono yahi screen use karte hain, order lene me rukawat nahi */
+    var lab=search.parentNode;
+    if(lab&&lab.parentNode)lab.parentNode.insertBefore(openBtn,lab.nextSibling);
+    else if(lab)lab.append(openBtn);
+    searchEl=el('input',{type:'search',placeholder:'Product ya company search karo',ariaLabel:'Hidden product search'});
+    searchEl.oninput=paintList;
+    statusEl=el('p',{className:'mut',hidden:true});
+    retryBtn=el('button',{type:'button',textContent:'🔄 Dobara try karo',hidden:true});
+    retryBtn.onclick=function(){setStatus('Loading…');loadHidden()};
+    listEl=el('div',{id:'hidden-list'});
+    var closeBtn=el('button',{type:'button',className:'fill',textContent:'Band karo'});
+    closeBtn.onclick=closeHidden;
+    boxEl=el('div',{id:'hidden-box',hidden:true},
+      el('div',{id:'hidden-panel',role:'dialog',ariaModal:'true',ariaLabel:'Hidden product list'},
+        el('h2',{textContent:'🙈 Hidden product (stock nahi hai)'}),
+        searchEl,statusEl,listEl,
+        el('div',{className:'row'},retryBtn,el('span',{className:'grow'}),closeBtn)));
+    boxEl.onclick=function(e){if(e&&e.target===boxEl)closeHidden()};
+    document.body.append(boxEl);
+    if(document.addEventListener)document.addEventListener('keydown',function(e){
+      if(e.key==='Escape'&&boxEl&&!boxEl.hidden)closeHidden();
+    });
+    paintCount();
+  })();
+
+  /* exposed for verification tests */
+  window.__hide={isHidden:isHidden,toggle:toggle,openHidden:openHidden,
+    hiddenEntries:function(){return hiddenCache},paintCount:paintCount};
+})();
+</script>
+<!-- /Sona Hide/Unhide update -->
 </body></html>
