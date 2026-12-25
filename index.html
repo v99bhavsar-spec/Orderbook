@@ -3646,6 +3646,14 @@ body.cust #olist .item .info button.small,body.sales #olist .item .info button.s
 .sona-offer-strip.sona-theme-multicolour{background:linear-gradient(90deg,#dc2626,#ea580c,#eab308,#16a34a,#2563eb,#7c3aed,#dc2626);background-size:300% 100%;box-shadow:0 3px 12px rgba(219,39,119,.45)}
 .sona-offer-strip.sona-theme-festival{background:linear-gradient(90deg,#991b1b,#dc2626,#d97706,#f59e0b,#991b1b);background-size:300% 100%;box-shadow:0 3px 12px rgba(217,119,6,.5)}
 .sona-offer-strip.sona-theme-simple{background:linear-gradient(90deg,#b91c1c,#ea580c);background-size:100% 100%;animation:none;box-shadow:0 2px 8px rgba(185,28,28,.35)}
+/* gate/login par strip card ke upar: #gate>div/#login>div wale card style se bachao (safed khali box bug) */
+#gate>.sona-offer-strip,#login>.sona-offer-strip{position:relative;padding:0;border:0;display:flex;width:min(100%,380px);margin:0 auto 12px;border-radius:16px;box-shadow:0 3px 12px rgba(124,58,237,.45)}
+#gate>.sona-offer-strip[hidden],#login>.sona-offer-strip[hidden]{display:none}
+#gate>.sona-offer-strip.sona-theme-winter,#login>.sona-offer-strip.sona-theme-winter{background:linear-gradient(90deg,#1d4ed8,#7c3aed,#db2777,#ea580c,#1d4ed8);background-size:300% 100%}
+#gate>.sona-offer-strip.sona-theme-monsoon,#login>.sona-offer-strip.sona-theme-monsoon{background:linear-gradient(90deg,#0369a1,#0891b2,#059669,#0284c7,#0369a1);background-size:300% 100%}
+#gate>.sona-offer-strip.sona-theme-multicolour,#login>.sona-offer-strip.sona-theme-multicolour{background:linear-gradient(90deg,#dc2626,#ea580c,#eab308,#16a34a,#2563eb,#7c3aed,#dc2626);background-size:300% 100%}
+#gate>.sona-offer-strip.sona-theme-festival,#login>.sona-offer-strip.sona-theme-festival{background:linear-gradient(90deg,#991b1b,#dc2626,#d97706,#f59e0b,#991b1b);background-size:300% 100%}
+#gate>.sona-offer-strip.sona-theme-simple,#login>.sona-offer-strip.sona-theme-simple{background:linear-gradient(90deg,#b91c1c,#ea580c);background-size:100% 100%}
 .sona-offer-strip::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:.85;background-image:radial-gradient(circle,#fff 1.6px,transparent 2.2px),radial-gradient(circle,#fff 1.2px,transparent 1.8px),radial-gradient(circle,#e0f2fe 1px,transparent 1.6px);background-size:90px 44px,140px 44px,60px 44px;background-position:0 -10px,40px -22px,20px -6px;animation:sona-offer-snow 3.2s linear infinite}
 .sona-offer-strip.sona-theme-simple::before{display:none}
 .sona-offer-strip.sona-theme-festival::before{background-image:radial-gradient(circle,#fde68a 1.8px,transparent 2.4px),radial-gradient(circle,#fff 1.2px,transparent 1.8px);background-size:80px 44px,130px 44px}
@@ -3732,7 +3740,7 @@ body.cust #olist .item .info button.small,body.sales #olist .item .info button.s
   function applyTheme(t){
     currentTheme=validTheme(t);
     strips.forEach(function(x){
-      x.strip.className='sona-offer-strip sona-theme-'+currentTheme+(x.top?' sona-offer-top':'')+(visibleItems().length?' sona-offer-hasphoto':'');
+      x.strip.className='sona-offer-strip sona-theme-'+currentTheme+(visibleItems().length?' sona-offer-hasphoto':'');
     });
     try{localStorage.setItem(THEME_KEY,currentTheme)}catch(e){}
     var sel=document.getElementById('sona-offer-theme');
@@ -3742,7 +3750,7 @@ body.cust #olist .item .info button.small,body.sales #olist .item .info button.s
   }
   function makeStrip(top){
     var strip=document.createElement('div');
-    strip.className='sona-offer-strip sona-theme-'+currentTheme+(top?' sona-offer-top':'');
+    strip.className='sona-offer-strip sona-theme-'+currentTheme;
     strip.id=top?'sona-offer-strip-'+top:'sona-offer-strip';
     strip.setAttribute('role','marquee');
     strip.setAttribute('aria-label','Offers');
@@ -3882,7 +3890,7 @@ body.cust #olist .item .info button.small,body.sales #olist .item .info button.s
     var vis=visibleItems();
     var has=!!(joined(current)||vis.length);
     strips.forEach(function(s){
-      s.strip.className='sona-offer-strip sona-theme-'+currentTheme+(s.top?' sona-offer-top':'')+(vis.length?' sona-offer-hasphoto':'');
+      s.strip.className='sona-offer-strip sona-theme-'+currentTheme+(vis.length?' sona-offer-hasphoto':'');
       s.track.innerHTML='';
       if(!has){s.strip.hidden=true;return}
       s.track.appendChild(halfNode(false));
