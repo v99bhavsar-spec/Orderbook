@@ -2378,7 +2378,7 @@ body.cust .ctype-lab,body.cust .ctype-btn,body.cust .ctype-box{display:none!impo
     var m=$('bimpmsg'),b=$('bimp');b.disabled=true;
     try{
       var j=JSON.parse(await f.text());if(!j.companies)throw 0;
-      var nc=0,np=0,skip=0,upd=0;
+      var nc=0,np=0,skip=0,upd=0,fail=0;
       for(var ci=0;ci<j.companies.length;ci++){
         var c=j.companies[ci];m.textContent='Company: '+c.name;
         var cur=companies.find(function(x){return x.name.trim().toLowerCase()===c.name.trim().toLowerCase()});
@@ -2402,16 +2402,20 @@ body.cust .ctype-lab,body.cust .ctype-btn,body.cust .ctype-box{display:none!impo
               if(u2){for(var di=0;di<have.get(key).length;di++)
                 await db.collection('companies/'+cid2+'/products').doc(have.get(key)[di]).update({photo:u2});
                 upd++;continue}
+              fail++;continue;
             }
             skip++;continue}
           m.textContent=c.name+': '+(np+1)+' saved…';
           var url='';
           if(p.photo){try{var bl=await (await fetch(p.photo)).blob();url=(await assets.upload(bl)).url}catch(e){}}
-          await db.collection('companies/'+cid2+'/products').doc().set({name:p.name,mrp:p.mrp,off:p.off,rate:p.rate,rates:normRates(p),set:p.set,scheme:p.scheme,photo:url,at:Date.now()+(seq++)});
-          np++;
+          var nd={name:p.name,mrp:p.mrp,off:p.off,rate:p.rate,rates:normRates(p),set:p.set,scheme:p.scheme,photo:url,at:Date.now()+(seq++)};
+          if(p.grp)nd.grp=p.grp;if(p.base)nd.base=p.base;if(p.size)nd.size=p.size;
+          if(p.hidden===true||p.hidden==='true')nd.hidden=true;
+          await db.collection('companies/'+cid2+'/products').doc().set(nd);
+          have.set(key,[1]);np++;
         }
       }
-      m.textContent='Done: '+nc+' new companies, '+np+' products added, '+upd+' photos updated, '+skip+' already there.';
+      m.textContent='Done: '+nc+' new companies, '+np+' products added, '+upd+' photos updated, '+skip+' already there'+(fail?', '+fail+' photo update FAIL (purani photo hi rahi, internet check karke wahi file dobara import karo)':'')+'.';
     }catch(e){m.textContent='Import failed. Choose the file exported from the Claude app and try again.'}
     b.disabled=false;
   };
@@ -2444,6 +2448,15 @@ body.cust .hide-btn{display:none!important}
 .is-hidden-prod .hide-btn{flex:1;width:auto;min-height:40px}
 .is-hidden-prod .info .mut,.is-hidden-prod .info .amt,.is-hidden-prod .info button.small{display:none}
 #clist .is-hidden-prod .top>div label+label{display:none}
+/* photo guarantee (25 Dec 2026 Vishal ne live check me pakda: MRP/rate
+   box hide ho raha tha, photo dikh raha tha): hidden card me photo
+   kisi bhi haal me nahi dikhega - script photo DOM se hatata bhi hai,
+   ye CSS uski doosri suraksha hai. Grouped sizes me ek bhi size
+   hidden ho to group ki badi photo bhi gayab (has-hidden-prod). */
+.is-hidden-prod>img,.is-hidden-prod>.ph,
+.is-hidden-prod .top>img,.is-hidden-prod .top>.ph,
+.has-hidden-prod>img,.has-hidden-prod>.ph,
+.has-hidden-prod .top>img,.has-hidden-prod .top>.ph{display:none!important}
 /* Hidden product list: order screen par button (owner + salesman),
    customer ko button aur list dono nahi dikhte */
 #hidden-open{width:100%;min-height:44px;font-size:16px;font-weight:700;color:#b91c1c;border-color:#b91c1c}
@@ -2601,10 +2614,13 @@ body.cust #hidden-open,body.cust #hidden-box{display:none!important}
   };
 
   /* ---------- grouped sizes: har size apna card hai, hidden size
-       compact row banega; visible size ka photo/card waisa hi rahega.
-       Saare size hidden hon to group ki badi photo bhi hat jayegi. ---- */
-  function allHidden(r){
-    return !!(r&&r.members&&r.members.length&&r.members.every(isHidden));
+       compact row banega. Group ki badi photo EK bhi size hidden hote
+       hi hat jayegi (25 Dec 2026 Vishal ka live check: ek size hide
+       karne par sirf MRP/rate box chhupa, photo dikhta raha - galat).
+       Photo tabhi wapas aayega jab koi size hidden na ho. Visible
+       size order hota rahega, sirf badi photo nahi dikhegi. ---- */
+  function anyHidden(r){
+    return !!(r&&r.members&&r.members.length&&r.members.some(isHidden));
   }
   if(typeof orderGroup==='function'){
     var origOrderGroup=orderGroup;
@@ -2614,7 +2630,12 @@ body.cust #hidden-open,body.cust #hidden-box{display:none!important}
         return kids(n,function(c){return c.tagName==='IMG'||has(c,'ph')});
       });
       var origUpd=n.upd;
-      n.upd=function(r){origUpd(r);collapse(allHidden(r))};
+      n.upd=function(r){
+        origUpd(r);
+        var h=anyHidden(r);
+        n.classList.toggle('has-hidden-prod',h);
+        collapse(h);
+      };
       return n;
     };
   }
@@ -2625,13 +2646,15 @@ body.cust #hidden-open,body.cust #hidden-box{display:none!important}
       var collapse=collapser(function(){
         var top=kids(n,function(c){return has(c,'top')})[0];
         if(!top)return[];
-        var out=kids(top,function(c){return c.tagName==='IMG'||has(c,'ph')});
-        var div=kids(top,function(c){return c.tagName==='DIV'})[0];
-        if(div)out=out.concat(kids(div,function(c){return c.tagName==='BUTTON'}));
-        return out;
+        return kids(top,function(c){return c.tagName==='IMG'||has(c,'ph')});
       });
       var origUpd=n.upd;
-      n.upd=function(r){origUpd(r);collapse(allHidden(r))};
+      n.upd=function(r){
+        origUpd(r);
+        var h=anyHidden(r);
+        n.classList.toggle('has-hidden-prod',h);
+        collapse(h);
+      };
       return n;
     };
   }
@@ -2836,4 +2859,490 @@ body.cust #hidden-open,body.cust #hidden-box{display:none!important}
 })();
 </script>
 <!-- /Sona Hide/Unhide update -->
+<!-- Sona duplicate customer-name update (25 Dec 2026): ek customer ka naam
+     ek hi baar save hoga. Owner/salesman naya customer jode ya kisi ka naam
+     badle aur wahi naam pehle se save ho, to save ruk jayega aur Hindi me
+     dikhega ki naam pehle se save hai (gaon/mobile ke saath, type kabhi
+     nahi). Add par wahi purana customer order ke liye select ho jayega.
+     Alag aadmi ho to naam ke saath gaon/dukaan jodna hoga (NAME - GAON).
+     Customer self-registration server-side hai, wahan ye check nahi lag
+     sakta; approval dabane par owner ko duplicate naam ki chetaavni milegi.
+     Backend/DB/connection bilkul nahi badla. Remove this block to undo. -->
+<style id="sona-dup-name">
+#dup-name-hint{color:#b91c1c;font-size:13px;font-weight:700;margin-top:4px}
+#dup-name-hint[hidden]{display:none}
+body.cust #dup-name-hint{display:none!important}
+</style>
+<script id="sona-dup-name-script">
+(function(){
+  'use strict';
+  function normName(v){return String(v===null||v===undefined?'':v).trim().replace(/\s+/g,' ').toUpperCase()}
+  function staff(){return typeof ROLE==='undefined'||ROLE==='owner'||ROLE==='sales'}
+  function dupOf(name,excludeId){
+    var n=normName(name);if(!n||typeof parties==='undefined'||!Array.isArray(parties))return null;
+    for(var i=0;i<parties.length;i++){
+      var p=parties[i];
+      if(p&&p.id!==excludeId&&normName(p.name)===n)return p;
+    }
+    return null;
+  }
+  function dupText(x){
+    var bits=[x.town,x.phone].filter(Boolean).join(' · ');
+    return 'Ye naam pehle se save hai: '+String(x.name||'').toUpperCase()+(bits?' ('+bits+')':'')+
+      '. Dobara save nahi hoga.';
+  }
+  var ALAG=' Agar ye alag aadmi hai to naam ke saath gaon ya dukaan jodo, jaise: NAAM - GAON.';
+  window.__dupName={normName:normName,dupOf:dupOf,dupText:dupText};
+
+  /* ---------- add customer: naam type karte hi chetaavni ---------- */
+  var pname=$('pname'),hint=null;
+  if(pname){
+    hint=el('div',{id:'dup-name-hint',hidden:true});
+    var lab=pname.closest('label');
+    if(lab&&lab.parentNode)lab.parentNode.insertBefore(hint,lab.nextSibling);
+    else if(pname.parentNode)pname.parentNode.append(hint);
+    var paintHint=function(){
+      if(!hint)return;
+      var x=staff()?dupOf(pname.value,null):null;
+      hint.hidden=!x;
+      hint.textContent=x?('⚠ '+dupText(x)+ALAG):'';
+    };
+    pname.addEventListener('input',paintHint);
+    pname.addEventListener('focus',paintHint);
+  }
+
+  /* ---------- add customer: duplicate naam par save roko, purana select karo ---------- */
+  var padd=$('padd');
+  if(padd&&typeof padd.onclick==='function'){
+    var origAdd=padd.onclick;
+    padd.onclick=async function(ev){
+      if(staff()&&pname&&normName(pname.value)){
+        /* list taazi ho, taaki dusre mobile se joda customer bhi pakda jaye */
+        if(typeof loaded!=='undefined'&&!loaded.parties&&typeof refresh==='function'){
+          try{await refresh('parties')}catch(e){}
+        }
+        var x=dupOf(pname.value,null);
+        if(x){
+          if(typeof cart!=='undefined'&&cart)cart.party=x.id;
+          if(typeof keep==='function')keep();
+          if(typeof render==='function')render();
+          say(dupText(x)+' Wahi customer order ke liye select kar diya hai.'+ALAG);
+          if(hint){hint.hidden=false;hint.textContent='⚠ '+dupText(x)+ALAG}
+          return;
+        }
+      }
+      return origAdd.call(this,ev);
+    };
+  }
+
+  /* ---------- edit/rename: dusre customer ke naam par badalna roko ---------- */
+  if(typeof partyCard==='function'){
+    var origPartyCard=partyCard;
+    partyCard=function(p){
+      var n=origPartyCard(p),cur=p;
+      var origUpd=n.upd;
+      n.upd=function(r){cur=r;if(origUpd)origUpd(r)};
+      var btns=n.querySelectorAll?Array.prototype.slice.call(n.querySelectorAll('button')):[];
+      btns.forEach(function(b){
+        if(String(b.textContent||'').trim()!=='Save changes')return;
+        b.addEventListener('click',function(ev){
+          if(!staff())return;
+          var inp=n.querySelector('input[placeholder="Name"]')||n.querySelector('input');
+          if(!inp||!normName(inp.value))return;
+          var x=dupOf(inp.value,cur&&cur.id);
+          if(x){
+            ev.preventDefault();ev.stopPropagation();ev.stopImmediatePropagation();
+            say(dupText(x)+ALAG);
+          }
+        },true);
+      });
+      return n;
+    };
+  }
+
+  /* ---------- approval: duplicate naam wale pending customer ko approve roko ----------
+     Self-registration server par banta hai, isliye wahan naam check nahi ho
+     sakta. Owner Approve dabaye aur usi naam ka ek aur customer pehle se ho
+     (pending wala khud parties me hota hai, isliye kul 2 ya zyada match),
+     to approval rok kar batao. Block/Reject par koi rok nahi. */
+  if(document.addEventListener){
+    document.addEventListener('click',function(ev){
+      var t=ev.target;
+      if(!t||String(t.textContent||'').trim()!=='Approve')return;
+      var card=t.closest?t.closest('.item'):null;
+      var list=$('clist2');
+      if(!card||!list||!list.contains(card))return;
+      if(typeof ROLE!=='undefined'&&ROLE!=='owner')return;
+      var b=card.querySelector('b');
+      var name=b?b.textContent:'';
+      var n=normName(name);if(!n||typeof parties==='undefined'||!Array.isArray(parties))return;
+      var matches=parties.filter(function(p){return p&&normName(p.name)===n});
+      if(matches.length>=2){
+        ev.preventDefault();ev.stopPropagation();ev.stopImmediatePropagation();
+        say('Ruko — ye naam pehle se save hai: '+n+'. Isi naam ke '+matches.length+
+          ' customer hain. Pehle Parties me check karo; duplicate wale ko Block karo ya naam me gaon jodo, phir Approve karo.');
+      }
+    },true);
+  }
+})();
+</script>
+<!-- /Sona duplicate customer-name update -->
+<!-- Sona full-audit update (25 Dec 2026): proactive whole-app mistake-proofing.
+     Customer/salesman rate-edit lock, duplicate company/location/salesman/
+     product guards, order double-submit + quantity/rate checks, blocked-party
+     order block, role screen guard, search no-result message, import
+     de-duplication + MRP-match for updatePhotos. Backend/DB/login untouched.
+     Remove this whole block to undo. -->
+<style id="sona-audit">
+body.cust #olist .item .info button.small,body.sales #olist .item .info button.small{display:none!important}
+</style>
+<script id="sona-audit-script">
+(function(){
+  'use strict';
+  function norm(v){return String(v===null||v===undefined?'':v).trim().replace(/\s+/g,' ').toUpperCase()}
+  function mob(v){var d=String(v||'').replace(/\D/g,'');if(d.length===12&&d.indexOf('91')===0)d=d.slice(2);if(d.length===11&&d[0]==='0')d=d.slice(1);return d}
+  function role(){return typeof ROLE==='undefined'?'owner':ROLE}
+  function staff(){return role()==='owner'||role()==='sales'}
+  function dupIn(list,name,excludeId){
+    var n=norm(name);if(!n||!Array.isArray(list))return null;
+    for(var i=0;i<list.length;i++){var x=list[i];if(x&&x.id!==excludeId&&norm(x.name)===n)return x}
+    return null;
+  }
+  function canView(r,v){
+    if(r==='customer')return v==='order';
+    if(r==='sales')return v==='order'||v==='parties'||v==='orders';
+    return true;
+  }
+  /* Order lines check: block = galti pakki hai, warn = pehle chetaavni,
+     dusri baar Save dabane par hi aage badhega. */
+  function validateLines(lines){
+    var block=[],warn=[],blank=[],huge=[];
+    (lines||[]).forEach(function(l){
+      var q=parseFloat(l.qty),r=String(l.rate===null||l.rate===undefined?'':l.rate).trim(),
+          rv=parseFloat(r),pct=parseFloat(l.pct);
+      if(!isFinite(q)||q<=0||Math.floor(q)!==q)block.push((l.name||'Product')+': quantity poora number hona chahiye (1, 2, 3...)');
+      else if(q>999)huge.push((l.name||'Product')+' x '+q);
+      if(r!==''&&(!isFinite(rv)||rv<0))block.push((l.name||'Product')+': rate galat hai');
+      else if(r===''||rv===0)blank.push(l.name||'Product');
+      if(String(l.pct||'').trim()!==''&&(!isFinite(pct)||pct<0||pct>100))block.push((l.name||'Product')+': % less 0 se 100 ke beech hona chahiye');
+    });
+    if(blank.length)warn.push('In product ka rate khali/0 hai, order 0 rate par jayega: '+blank.join(', '));
+    if(huge.length)warn.push('Quantity bahut zyada hai, check kar lo: '+huge.join(', '));
+    return{block:block,warn:warn};
+  }
+  /* Import file saaf karo: naam CAPITAL, ek hi company/product file ke
+     andar do baar ho to dusra hatao (double data nahi banega). */
+  function dedupeImport(j){
+    var removed=0;if(!j||!Array.isArray(j.companies))return{json:j,removed:0};
+    var byCo={},out=[];
+    j.companies.forEach(function(c){
+      if(!c||!norm(c.name))return;
+      var key=norm(c.name),cur=byCo[key];
+      if(!cur){cur={name:norm(c.name),pct:c.pct||'',products:[],_seen:{}};byCo[key]=cur;out.push(cur)}
+      (Array.isArray(c.products)?c.products:[]).forEach(function(p){
+        if(!p)return;
+        var name=norm(p.name),k=name+'|'+String(p.mrp||'').trim();
+        if(name&&cur._seen[k]){removed++;return}
+        if(name)cur._seen[k]=1;
+        cur.products.push(Object.assign({},p,{name:name}));
+      });
+    });
+    out.forEach(function(c){delete c._seen});
+    return{json:Object.assign({},j,{companies:out}),removed:removed};
+  }
+  /* updatePhotos matching name+MRP se hoti hai. Vishal ne MRP bhar diya ho
+     aur import file me MRP khali ho, to wahi product duplicate ban jata.
+     Naam se ek hi purana product mile to import ka MRP usi ke barabar kar
+     do, taaki handler use pehchan kar sirf photo badle. */
+  function matchImportMrp(j,existing){
+    var fixed=0;if(!j||!Array.isArray(j.companies))return fixed;
+    j.companies.forEach(function(c){
+      var list=(existing&&existing[norm(c.name)])||[];
+      (c.products||[]).forEach(function(p){
+        var matches=list.filter(function(x){return norm(x.name)===norm(p.name)});
+        if(matches.length!==1)return;
+        var em=String(matches[0].mrp===null||matches[0].mrp===undefined?'':matches[0].mrp).trim();
+        if(String(p.mrp||'').trim()!==em&&(j.updatePhotos||!String(p.mrp||'').trim())){
+          p.mrp=em;fixed++;
+        }
+      });
+    });
+    return fixed;
+  }
+  window.__audit={norm:norm,mob:mob,dupIn:dupIn,canView:canView,
+    validateLines:validateLines,dedupeImport:dedupeImport,matchImportMrp:matchImportMrp};
+
+  function stop(ev,msg){ev.preventDefault();ev.stopPropagation();ev.stopImmediatePropagation();if(msg)say(msg);return false}
+
+  /* ---------- role screen guard: nav chhupa hai, screen bhi band ---------- */
+  if(typeof view==='function'){
+    var origView=view;
+    view=function(v){
+      if(!canView(role(),v)){say('Ye screen aapke login ke liye nahi hai.');return origView('order')}
+      return origView(v);
+    };
+  }
+  /* ---------- product edit sirf owner ---------- */
+  if(typeof openEdit==='function'){
+    var origOpenEdit=openEdit;
+    openEdit=function(p){
+      if(role()!=='owner'){say('Product edit sirf owner kar sakta hai.');return}
+      return origOpenEdit(p);
+    };
+  }
+  /* ---------- order card: customer/salesman rate/scheme/edit nahi badlega ----------
+     Rate type ke hisab se apne aap lagta hai; haath se badalna sirf owner. */
+  if(typeof orderCard==='function'){
+    var origOrderCard=orderCard;
+    orderCard=function(p){
+      var n=origOrderCard(p),origUpd=n.upd;
+      n.upd=function(r){
+        origUpd(r);
+        if(role()!=='owner'){
+          var ri=n.querySelector('input[aria-label="Rate per piece"]');
+          if(ri){ri.readOnly=true;ri.setAttribute('aria-readonly','true')}
+          /* scheme/% dikhega (offer hai) par badlega sirf owner;
+             product/company ka apne-aap laga scheme/% order me rahega */
+          n.querySelectorAll('details input').forEach(function(i){i.readOnly=true;i.setAttribute('aria-readonly','true')});
+          var mr=n.querySelector('.mut');
+          if(mr)mr.textContent=mr.textContent.replace(/ · this party's rate.*$/,'');
+          var eb=n.querySelector('.info button.small');if(eb)eb.style.display='none';
+          var ni=n.querySelector('input[placeholder="Product name"]');if(ni)ni.style.display='none';
+        }
+      };
+      return n;
+    };
+  }
+
+  /* ---------- search me kuch na mile to saaf message ---------- */
+  if(typeof render==='function'){
+    var origRender=render;
+    render=function(){
+      origRender();
+      try{
+        var oq=$('osearch'),oe=$('oempty');
+        if(oq&&oe&&oq.value.trim()&&cid&&loaded.products&&products.length&&!$('olist').children.length)
+          oe.textContent='Is naam ka koi product nahi mila. Naam check karke dobara search karo.';
+        var cq=$('csearch'),ce=$('cempty');
+        if(cq&&ce&&cq.value.trim()&&loaded.products&&products.length&&!$('clist').children.length)
+          ce.textContent='Is naam ka koi product nahi mila.';
+      }catch(e){}
+    };
+  }
+
+  /* ---------- double-tap guard: ek kaam ek hi baar chalega ---------- */
+  function busyWrap(id){
+    var b=$(id);if(!b||typeof b.onclick!=='function'||b.dataset.auditBusy)return;
+    b.dataset.auditBusy='1';var orig=b.onclick,busy=false;
+    b.onclick=async function(ev){
+      if(busy)return;busy=true;b.disabled=true;
+      try{return await orig.call(this,ev)}finally{busy=false;b.disabled=false}
+    };
+  }
+  ['padd','cadd','locadd','smsave','crnsave'].forEach(busyWrap);
+
+  /* ---------- order save: double order, galat qty/rate, blocked party ---------- */
+  var saveBtn=$('save');
+  if(saveBtn&&typeof saveBtn.onclick==='function'){
+    var origSave=saveBtn.onclick,saving=false,confirmKey='',confirmAt=0;
+    saveBtn.onclick=async function(ev){
+      if(saving)return;
+      var ls=(typeof chosen==='function')?chosen():[];
+      var p=(typeof parties!=='undefined'&&typeof cart!=='undefined')
+        ?parties.find(function(x){return x.id===cart.party}):null;
+      if(p&&(p.status==='blocked'||p.status==='rejected'))
+        return say('Ye customer Block hai — iska order nahi lagega. Pehle owner se approval chalu karwao.');
+      /* check pehle: haath-badla rate save par type-rate se badlega, isliye
+         us line ko khali-rate warning me mat gino, par qty/% check sab par ho */
+      var vlines=ls.map(function(l){
+        return (role()!=='owner'&&l.manualRate)?Object.assign({},l,{rate:'1'}):l});
+      var v=validateLines(vlines);
+      if(role()!=='owner'&&!v.block.length){
+        /* purane cart me customer/salesman ka haath se badla rate reh gaya
+           ho to hatao; asli type-rate save par apne aap lagega.
+           Scheme/% product/company ka hai, woh nahi hataya jata. */
+        var stripped=false;
+        ls.forEach(function(l){if(l.manualRate){delete l.manualRate;l.rate='';stripped=true}});
+        if(stripped&&typeof keep==='function')keep();
+      }
+      if(v.block.length)return say('Ruko — '+v.block.join(' · ')+'. Theek karke dobara Save karo.');
+      if(v.warn.length){
+        var key=JSON.stringify(ls.map(function(l){return[l.pid,l.qty,l.rate]}));
+        if(confirmKey!==key||Date.now()-confirmAt>15000){
+          confirmKey=key;confirmAt=Date.now();
+          return say('⚠ '+v.warn.join(' · ')+'. Pakka ho to 15 second ke andar dobara Save dabao.');
+        }
+      }
+      saving=true;saveBtn.disabled=true;
+      try{return await origSave.call(this,ev)}
+      finally{saving=false;saveBtn.disabled=false;confirmKey=''}
+    };
+  }
+
+  /* ---------- capture-phase duplicate / galti guards ---------- */
+  document.addEventListener('click',function(ev){
+    var t=ev.target,b=t&&t.closest?t.closest('button'):null;
+    if(!b)return;
+    var txt=String(b.textContent||'').trim();
+    /* approval sirf owner; double-tap par card ke button band */
+    if((txt==='Approve'||txt==='Block'||txt==='Reject')&&$('clist2')&&$('clist2').contains(b)){
+      if(role()!=='owner')return stop(ev,'Approval sirf owner de sakta hai.');
+      var card=b.closest('.item');
+      if(card){
+        if(card.dataset.auditBusy)return stop(ev);
+        card.dataset.auditBusy='1';
+        setTimeout(function(){card.querySelectorAll('button').forEach(function(x){x.disabled=true})},0);
+        setTimeout(function(){delete card.dataset.auditBusy;
+          card.querySelectorAll('button').forEach(function(x){x.disabled=false})},4000);
+      }
+      return;
+    }
+    if(b.id==='cadd'){
+      var x=dupIn(typeof companies!=='undefined'?companies:[],$('cname').value,null);
+      if(x)return stop(ev,'Ye company pehle se save hai: '+norm(x.name)+'. Dobara nahi banegi, wahi company kholo.');
+    }
+    if(b.id==='crnsave'){
+      var y=dupIn(typeof companies!=='undefined'?companies:[],$('crn').value,typeof cid!=='undefined'?cid:null);
+      if(y)return stop(ev,'Ye company naam pehle se save hai: '+norm(y.name)+'. Dusra naam rakho.');
+    }
+    if(b.id==='locadd'){
+      var z=dupIn(typeof locs!=='undefined'?locs:[],$('locname').value,null);
+      if(z)return stop(ev,'Ye location pehle se save hai: '+norm(z.name)+'.');
+      var lm=$('locmsg');if(lm&&z)lm.textContent='Ye location pehle se save hai.';
+    }
+    if(b.id==='smsave'){
+      var nm=$('smname').value.trim(),mb=mob($('smmob').value);
+      var msgEl=$('smmsg');
+      var bad=function(m){if(msgEl)msgEl.textContent=m;return stop(ev,m)};
+      if(!nm)return bad('Salesman ka naam likho.');
+      if(typeof okMobile==='function'&&!okMobile(mb))return bad('Salesman ka sahi 10-digit mobile number likho.');
+      $('smmob').value=mb;
+      var rows=(typeof smRows!=='undefined'&&Array.isArray(smRows))?smRows:[];
+      var editId=(typeof smEdit!=='undefined')?smEdit:'';
+      var dm=rows.find(function(s){return s.id!==editId&&mob(s.mobile)===mb});
+      if(dm)return bad('Ye mobile pehle se salesman '+norm(dm.name)+' ka save hai. Dobara nahi banega.');
+      var dn=dupIn(rows,nm,editId||null);
+      if(dn)return bad('Is naam ka salesman pehle se save hai: '+norm(dn.name)+'. Alag aadmi ho to naam me gaon jodo.');
+      if(!editId&&$('smpass').value.length<6)return bad('Naye salesman ka password kam se kam 6 akshar ka rakho.');
+    }
+    if(b.id==='szsave'){
+      var base=norm($('szname').value);
+      if(base&&typeof products!=='undefined'&&Array.isArray(products)){
+        var sizes=[].map.call(document.querySelectorAll('#szrows .szrow'),function(r){
+          var si=r.querySelector('input[aria-label="Size"]');
+          return si?norm(si.value):'';
+        }).filter(Boolean);
+        var names=sizes.length?sizes.map(function(s){return base+' '+s}):[base];
+        var dup=names.filter(function(n){return dupIn(products,n,null)});
+        if(dup.length){
+          var sm=$('szmsg');
+          var m='Ye product pehle se save hai: '+dup.join(', ')+'. Dobara nahi banega — neeche list me wahi product edit karo.';
+          if(sm)sm.textContent=m;
+          return stop(ev,m);
+        }
+      }
+    }
+    if(b.id==='esave'&&typeof products!=='undefined'&&Array.isArray(products)){
+      var eid=(typeof ed!=='undefined'&&ed)?ed.id:null;
+      var ep=dupIn(products,$('ename').value,eid);
+      if(ep){
+        var em=$('emsg');var m2='Ye product naam pehle se save hai: '+norm(ep.name)+'. Dusra naam rakho ya size jodo.';
+        if(em){em.textContent=m2;em.hidden=false}
+        return stop(ev,m2);
+      }
+    }
+    /* party edit save: mobile sahi + dusre customer ka mobile nahi */
+    if(txt==='Save changes'&&$('plist')&&$('plist').contains(b)){
+      var card2=b.closest('[data-k]')||b.parentElement;
+      var inputs=card2?card2.querySelectorAll('input'):[];
+      var phoneInp=null;
+      [].forEach.call(inputs,function(i){if(i.placeholder==='Mobile number')phoneInp=i});
+      if(phoneInp){
+        var m3=mob(phoneInp.value);
+        if(typeof okMobile==='function'&&!okMobile(m3))
+          return stop(ev,'Sahi 10-digit mobile number likho, tabhi save hoga.');
+        phoneInp.value=m3;
+        var selfId=card2&&card2.dataset?card2.dataset.k:null;
+        var other=(typeof parties!=='undefined'&&Array.isArray(parties))
+          ?parties.find(function(q){return q.id!==selfId&&mob(q.phone)===m3}):null;
+        if(other)return stop(ev,'Ye mobile pehle se '+norm(other.name)+' ka save hai. Dobara nahi lagega.');
+      }
+    }
+    /* naya customer: mobile pehle se ho to wahi select, type chup-chaap nahi badlega */
+    if(b.id==='padd'&&staff()){
+      var m4=mob($('pphone').value);
+      if(m4&&typeof parties!=='undefined'&&Array.isArray(parties)){
+        var ex=parties.find(function(q){return mob(q.phone)===m4});
+        if(ex&&norm($('pname').value)!==norm(ex.name)){
+          if(typeof cart!=='undefined'&&cart)cart.party=ex.id;
+          if(typeof keep==='function')keep();
+          if(typeof render==='function')render();
+          return stop(ev,'Ye mobile pehle se '+norm(ex.name)+' ka save hai. Wahi customer select kar diya hai, naya nahi banega.');
+        }
+      }
+    }
+  },true);
+
+  /* companies list me product naam badalte hi duplicate roko, purana naam wapas */
+  document.addEventListener('focusin',function(ev){
+    var i=ev.target;
+    if(i&&i.tagName==='INPUT'&&$('clist')&&$('clist').contains(i))i.dataset.auditOld=i.value;
+  },true);
+  document.addEventListener('change',function(ev){
+    var i=ev.target;
+    if(!i||i.tagName!=='INPUT'||!$('clist')||!$('clist').contains(i))return;
+    var lab=i.closest('label');
+    if(!lab||!/product name/i.test(lab.textContent||''))return;
+    var card=i.closest('[data-k]');
+    var dup=dupIn(typeof products!=='undefined'?products:[],i.value,card?card.dataset.k:null);
+    if(dup){
+      ev.preventDefault();ev.stopPropagation();ev.stopImmediatePropagation();
+      i.value=i.dataset.auditOld||'';
+      say('Ye product naam pehle se save hai: '+norm(dup.name)+'. Naam wapas purana kar diya hai.');
+    }
+  },true);
+
+  /* ---------- import: file ke andar duplicate + MRP match ---------- */
+  var fimp=$('fimp'),importReady=false;
+  if(fimp){
+    fimp.addEventListener('change',function(ev){
+      if(importReady){importReady=false;return}
+      var f=fimp.files&&fimp.files[0];if(!f)return;
+      ev.preventDefault();ev.stopPropagation();ev.stopImmediatePropagation();
+      (async function(){
+        var file=f;
+        try{
+          var j=JSON.parse(await f.text());
+          var clean=dedupeImport(j);j=clean.json;
+          /* purane product laakar MRP match karo (photo update duplicate na bane) */
+          var existing={};
+          if(typeof db!=='undefined'&&db&&typeof companies!=='undefined'){
+            for(var ci=0;ci<(j.companies||[]).length;ci++){
+              var c=j.companies[ci];
+              var cur=companies.find(function(x){return norm(x.name)===norm(c.name)});
+              if(!cur)continue;
+              try{
+                var snap=await db.collection('companies/'+cur.id+'/products').get();
+                existing[norm(c.name)]=snap.docs.map(function(d){return d.data()});
+              }catch(e){}
+            }
+          }
+          matchImportMrp(j,existing);
+          file=new File([JSON.stringify(j)],f.name,{type:'application/json'});
+          if(clean.removed){
+            var mm=$('bimpmsg');
+            if(mm)mm.textContent='File me '+clean.removed+' duplicate product the, hata diye. Ab import chal raha hai…';
+          }
+        }catch(e){/* galat file: purana handler hi error batayega */}
+        try{
+          var dt=new DataTransfer();dt.items.add(file);fimp.files=dt.files;
+        }catch(e){}
+        importReady=true;
+        fimp.dispatchEvent(new Event('change',{bubbles:true}));
+      })();
+    },true);
+  }
+})();
+</script>
+<!-- /Sona full-audit update -->
 </body></html>
