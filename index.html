@@ -2117,6 +2117,17 @@ body.cust .ctype-lab,body.cust .ctype-btn,body.cust .ctype-box{display:none!impo
       repriceLine(l);keep();
     }
   };
+  /* haath se likha rate kabhi % hisaab se gol na ho: rate diya hai to wahi rahe */
+  var origPriced=priced;
+  priced=function(old,change){
+    if(change&&'rate' in change&&String(change.rate==null?'':change.rate).trim()!=='')
+      return Object.assign({},change);
+    if(change&&'mrp' in change&&!('off' in change)
+       &&String(old.mrp==null?'':old.mrp).trim()===''
+       &&String(old.rate==null?'':old.rate).trim()!=='')
+      return Object.assign({},change);   /* MRP baad me aaya, purana haath rate bina poochhe na badle */
+    return origPriced(old,change);
+  };
   var origSaveProduct=saveProduct;
   saveProduct=function(c,old,change){
     if(change&&change.rates)change=Object.assign({},change,{rates:normRates(change)});
@@ -4808,4 +4819,220 @@ body.cust .nb-toggle,body.sales .nb-toggle{display:none!important}
 })();
 </script>
 <!-- /Sona save-notification update -->
+
+<!-- Sona company-discount update -->
+<script id="sona-disc-script">
+(function(){
+  if(window.__disc)return;window.__disc=1;
+  var cpct=document.getElementById('cpct');
+  if(!cpct)return;
+  var lab=cpct.closest('label');
+  var wrap=document.createElement('div');wrap.id='sona-disc-box';
+  wrap.innerHTML='<label>Company Discount % (MRP varun rate auto bharna)<input id="sona-disc" inputmode="decimal" placeholder="e.g. 10"></label>'
+    +'<button id="sona-disc-apply" type="button">Discount lagao</button>'
+    +'<p class="mut">Udaharan: MRP 150, Discount 10% tar rate 135 auto bhar jayega. D/W/P/R rate nahi badlenge.</p>'
+    +'<p class="mut" id="sona-disc-msg" role="status"></p>'
+    +'<div id="sona-disc-confirm" hidden><p id="sona-disc-confirm-text"></p>'
+    +'<div class="row"><button id="sona-disc-empty" type="button"></button>'
+    +'<button id="sona-disc-all" type="button"></button>'
+    +'<button id="sona-disc-cancel" type="button">Cancel</button></div></div>';
+  lab.after(wrap);
+  var badge=document.createElement('span');badge.id='sona-disc-badge';badge.className='pill';badge.hidden=true;
+  var crn=document.getElementById('crn');
+  if(crn&&crn.closest('.row'))crn.closest('.row').after(badge);
+  var inp=document.getElementById('sona-disc'),msg=document.getElementById('sona-disc-msg'),
+      conf=document.getElementById('sona-disc-confirm'),ctext=document.getElementById('sona-disc-confirm-text'),
+      bEmpty=document.getElementById('sona-disc-empty'),bAll=document.getElementById('sona-disc-all'),
+      bCancel=document.getElementById('sona-disc-cancel'),bApply=document.getElementById('sona-disc-apply');
+  function discOf(c){var d=parseFloat(c&&c.disc);return isFinite(d)&&d>0&&d<100?d:0}
+  function sync(){
+    var c=(typeof company==='function'&&cid)?company(cid):null;
+    var owner=(typeof ROLE==='undefined'||ROLE==='owner');
+    wrap.hidden=!owner;
+    if(c&&document.activeElement!==inp)inp.value=c.disc||'';
+    var d=c?discOf(c):0;
+    badge.hidden=!(owner&&d);
+    if(d)badge.textContent='Discount '+d+'%';
+  }
+  setInterval(sync,800);sync();
+  var pending=null;
+  bCancel.onclick=function(){conf.hidden=true;pending=null;msg.textContent='Discount nahi lagaya. Rate jaise hai waisa raha.'};
+  bApply.onclick=async function(){
+    var c=cid?company(cid):null;
+    if(!c)return msg.textContent='Pehle company chuno.';
+    if(typeof ROLE!=='undefined'&&ROLE!=='owner')return msg.textContent='Discount sirf owner laga sakta hai.';
+    var raw=inp.value.trim(),d=parseFloat(raw);
+    if(raw===''||d===0){
+      if(await write(db.doc('companies/'+cid).update({disc:''}))){
+        c.disc='';conf.hidden=true;sync();
+        msg.textContent='Discount band. Rate jaise hai waisa raha, kuch nahi badla.';
+        if(window.__saveNotify)window.__saveNotify.showText('Company discount band save ho gaya');
+      }
+      return;
+    }
+    if(!isFinite(d)||d<0||d>=100)return msg.textContent='Discount % 0 se 100 ke beech daalo, jaise 10.';
+    if(!loaded.products)return msg.textContent='Product load hone do, phir discount lagao.';
+    var list=products.filter(function(p){return num(p.mrp)>0});
+    var khali=list.filter(function(p){return String(p.rate==null?'':p.rate).trim()===''});
+    var purane=list.length-khali.length;
+    pending={cid:cid,d:d,list:list,khali:khali};
+    ctext.textContent=list.length+' product ke rate badlenge (MRP varun '+d+'% less). '
+      +(purane?purane+' product me pehle se rate hai — "Sab product par" chuna to haath wale rate bhi badlenge. ':'')
+      +'D/W/P/R rate nahi badlenge.';
+    bEmpty.textContent='Sirf khali rate walo par ('+khali.length+')';
+    bAll.textContent='Sab product par ('+list.length+')';
+    conf.hidden=false;msg.textContent='';
+  };
+  async function apply(which){
+    if(!pending)return;
+    var job=pending;pending=null;conf.hidden=true;
+    var targets=which==='all'?job.list:job.khali;
+    bApply.disabled=true;
+    var c=company(job.cid);
+    if(!await write(db.doc('companies/'+job.cid).update({disc:String(job.d),pct:''}))){   /* purana order-time % band, warna double less hoga */
+      bApply.disabled=false;msg.textContent='Discount save nahi hua. Phir try karo.';return;
+    }
+    if(c){c.disc=String(job.d);c.pct='';var cp=document.getElementById('cpct');if(cp)cp.value='';}
+    var done=0;
+    for(var i=0;i<targets.length;i++){
+      msg.textContent='Rate bhar raha hai '+(i+1)+' / '+targets.length+'…';
+      if(!await saveProduct(job.cid,targets[i],{off:String(job.d)}))break;
+      done++;
+    }
+    bApply.disabled=false;sync();render();
+    if(done===targets.length){
+      msg.textContent='Discount '+job.d+'% lag gaya. '+done+' product ke rate MRP varun bhar gaye.';
+      if(window.__saveNotify)window.__saveNotify.showText('Discount lag gaya — '+done+' product ke rate bhar gaye');
+    }else{
+      msg.textContent=done+' / '+targets.length+' product ke rate bhare. Phir try karo.';
+    }
+  }
+  bEmpty.onclick=function(){apply('empty')};
+  bAll.onclick=function(){apply('all')};
+  /* naya product: MRP daalte hi company discount wala rate auto */
+  var origSaveProduct=saveProduct;
+  saveProduct=async function(c,old,change){
+    try{
+      if(change&&'rate' in change&&!('off' in change)){
+        var mrpNow=('mrp' in change)?change.mrp:old.mrp;
+        var m=parseFloat(mrpNow),r=parseFloat(change.rate);
+        var offNow=(isFinite(m)&&m>0&&isFinite(r)&&r>=0&&r<m)?String(Math.round((1-r/m)*10000)/100):'';
+        change=Object.assign({},change,{off:offNow});
+      }
+      var comp=company(c),d=discOf(comp);
+      if(d&&change&&'mrp' in change&&!('rate' in change)&&!('off' in change)
+         &&String(old.rate==null?'':old.rate).trim()===''
+         &&String(old.off==null?'':old.off).trim()===''
+         &&num(change.mrp)>0){
+        change=Object.assign({},change,{off:String(d)});
+      }
+    }catch(e){}
+    return origSaveProduct(c,old,change);
+  };
+  var origAddProduct=addProduct;
+  addProduct=async function(at,canvas,info,seq){
+    info=info||{};
+    try{
+      var d=discOf(company(at));
+      if(d&&num(info.mrp)>0&&String(info.rate==null?'':info.rate).trim()===''
+         &&String(info.off==null?'':info.off).trim()===''){
+        info=Object.assign({},info,{off:String(d),rate:rateFrom(info.mrp,String(d))||''});
+      }
+    }catch(e){}
+    return origAddProduct(at,canvas,info,seq);
+  };
+  var origOpenEdit=openEdit;
+  openEdit=function(p){
+    origOpenEdit(p);
+    try{
+      var d=discOf(company(cid));
+      var eoff=document.getElementById('eoff'),erate=document.getElementById('erate'),emrp=document.getElementById('emrp');
+      if(d&&eoff&&erate&&emrp&&eoff.value.trim()===''&&erate.value.trim()===''&&num(emrp.value)>0){
+        eoff.value=String(d);erate.value=rateFrom(emrp.value,String(d))||'';
+      }
+    }catch(e){}
+  };
+
+  /* ---------- product % + har type rate ke saath % khana ----------
+     Company % default, product % (off) override, type % us type ke liye sabse upar.
+     % sirf rate bharne ke liye hai, save nahi hota type ke liye; customer ko sirf rate. */
+  function pctFromRate(mrp,rate){
+    var m=parseFloat(mrp),r=parseFloat(rate);
+    if(!isFinite(m)||m<=0||!isFinite(r)||r<0||r>=m)return '';
+    return String(Math.round((1-r/m)*10000)/100);
+  }
+  function cardMrp(card){
+    var labs=card.querySelectorAll('label');
+    for(var i=0;i<labs.length;i++){
+      if(/MRP/.test(labs[i].textContent)){var inp=labs[i].querySelector('input');if(inp)return inp.value;}
+    }
+    return '';
+  }
+  function enhanceCards(){
+    document.querySelectorAll('#clist .item').forEach(function(card){
+      /* product % khane ka naam saaf karo */
+      card.querySelectorAll('label').forEach(function(lab){
+        if(lab.firstChild&&lab.firstChild.nodeType===3&&/^\s*% less on MRP\s*$/.test(lab.firstChild.textContent))
+          lab.firstChild.textContent='Discount % (Normal rate)';
+      });
+      /* D/W/P/R har rate ke saath chhota % khana */
+      card.querySelectorAll('.rate4 label').forEach(function(lab){
+        if(lab.querySelector('.sona-type-pct'))return;
+        var rateInp=lab.querySelector('input');if(!rateInp)return;
+        var pct=document.createElement('input');
+        pct.className='sona-type-pct';pct.inputMode='decimal';pct.placeholder='% less';
+        pct.setAttribute('aria-label',(lab.textContent||'').trim()+' discount %');
+        pct.value=pctFromRate(cardMrp(card),rateInp.value);
+        pct.oninput=function(){
+          var r=rateFrom(cardMrp(card),pct.value);
+          if(r!==null)rateInp.value=r;
+          /* % khali/galat ho to haath wala rate nahi mitta, MRP na ho to rate direct likho */
+        };
+        pct.onchange=function(){if(rateInp.onchange)rateInp.onchange();};
+        rateInp.addEventListener('input',function(){
+          if(document.activeElement!==pct)pct.value=pctFromRate(cardMrp(card),rateInp.value);
+        });
+        lab.appendChild(pct);
+      });
+    });
+  }
+  setInterval(enhanceCards,900);enhanceCards();
+  /* Normal rate haath se badlo to Discount % hisaab se dikhe (card par live) */
+  document.addEventListener('input',function(ev){
+    var t=ev.target;
+    if(!t||t.tagName!=='INPUT')return;
+    var card=t.closest?t.closest('#clist .item'):null;
+    if(!card)return;
+    var lab=t.closest('label');
+    if(lab&&/Rate per pc|Normal rate/.test(lab.textContent)){
+      card.querySelectorAll('label').forEach(function(l){
+        if(/Discount % \(Normal rate\)|% less on MRP/.test(l.textContent)){
+          var off=l.querySelector('input');
+          if(off&&document.activeElement!==off)off.value=pctFromRate(cardMrp(card),t.value);
+        }
+      });
+    }
+    if(lab&&/MRP/.test(lab.textContent)){
+      /* MRP badle to type % khane hisaab se refresh (rate nahi chhedte) */
+      card.querySelectorAll('.rate4 label').forEach(function(l){
+        var pct=l.querySelector('.sona-type-pct'),rateInp=l.querySelector('input:not(.sona-type-pct)');
+        if(pct&&rateInp&&document.activeElement!==pct)pct.value=pctFromRate(t.value,rateInp.value);
+      });
+    }
+  },true);
+  /* edit form: Discount % naam + rate haath se badlo to % hisaab se */
+  var eoffEl=document.getElementById('eoff'),erateEl=document.getElementById('erate'),emrpEl=document.getElementById('emrp');
+  if(eoffEl&&eoffEl.closest('label')&&eoffEl.closest('label').firstChild)
+    eoffEl.closest('label').firstChild.textContent='Discount % (Normal rate)';
+  if(erateEl)erateEl.addEventListener('input',function(){
+    if(eoffEl&&document.activeElement!==eoffEl)eoffEl.value=pctFromRate(emrpEl?emrpEl.value:'',erateEl.value);
+  });
+  /* company discount khane par Enter = Discount lagao (keyboard flow) */
+  inp.addEventListener('keydown',function(ev){
+    if(ev.key==='Enter'){ev.preventDefault();bApply.click();}
+  });
+  window.__discTest={discOf:discOf,sync:sync};
+})();
+</script>
+<!-- /Sona company-discount update -->
 </body></html>
