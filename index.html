@@ -2201,13 +2201,18 @@ body.cust .ctype-lab,body.cust .ctype-btn,body.cust .ctype-box{display:none!impo
             /* updatePhotos file: replace ONLY the photo of the existing
                product(s). Rate/rates/MRP/hidden/scheme stay untouched,
                no duplicate is created. Upload fail = old photo stays. */
-            if(j.updatePhotos&&p.photo){
-              m.textContent=c.name+': photo update '+(upd+1)+'…';
-              var u2='';try{var b2=await (await fetch(p.photo)).blob();u2=(await assets.upload(b2)).url}catch(e){}
-              if(u2){for(var di=0;di<have.get(key).length;di++)
-                await db.collection('companies/'+cid2+'/products').doc(have.get(key)[di]).update(p.shades&&window.__shade?{photo:u2,shades:window.__shade.normShades(p.shades)}:{photo:u2});
-                upd++;continue}
-              fail++;continue;
+            if(j.updatePhotos&&(p.photo||p.shades)){
+              /* shades-only update: photo nahi hai to sirf shade rang
+                 badlo, photo/rate/MRP/hidden sab waisa hi rahega */
+              m.textContent=c.name+': update '+(upd+1)+'…';
+              var u2='';
+              if(p.photo){try{var b2=await (await fetch(p.photo)).blob();u2=(await assets.upload(b2)).url}catch(e){}
+                if(!u2){fail++;continue}}
+              var updObj={};if(u2)updObj.photo=u2;
+              if(p.shades&&window.__shade)updObj.shades=window.__shade.normShades(p.shades);
+              for(var di=0;di<have.get(key).length;di++)
+                await db.collection('companies/'+cid2+'/products').doc(have.get(key)[di]).update(updObj);
+              upd++;continue;
             }
             skip++;continue}
           m.textContent=c.name+': '+(np+1)+' saved…';
@@ -2221,7 +2226,7 @@ body.cust .ctype-lab,body.cust .ctype-btn,body.cust .ctype-box{display:none!impo
           have.set(key,[1]);np++;
         }
       }
-      m.textContent='Done: '+nc+' new companies, '+np+' products added, '+upd+' photos updated, '+skip+' already there'+(fail?', '+fail+' photo update FAIL (purani photo hi rahi, internet check karke wahi file dobara import karo)':'')+'.';
+      m.textContent='Done: '+nc+' new companies, '+np+' products added, '+upd+' updated (photo/shade rang), '+skip+' already there'+(fail?', '+fail+' photo update FAIL (purani photo hi rahi, internet check karke wahi file dobara import karo)':'')+'.';
     }catch(e){m.textContent='Import failed. Choose the file exported from the Claude app and try again.'}
     b.disabled=false;
   };
@@ -4084,7 +4089,7 @@ body.cust .nb-toggle,body.sales .nb-toggle{display:none!important}
 .shade-head{font-weight:700;font-size:15px}
 .shade-row{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:12px;padding:6px 8px;background:var(--bg)}
 .shade-row.on{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
-.shade-col{width:34px;height:34px;min-width:34px;border-radius:9px;border:2px solid rgba(0,0,0,.25)}
+.shade-col{width:44px;height:44px;min-width:44px;border-radius:11px;border:2px solid rgba(0,0,0,.35)}
 .shade-name{flex:1;font-weight:700;font-size:16px;word-break:break-word}
 .shade-qty{display:flex;align-items:center;gap:4px}
 .shade-qty button{width:40px;height:40px;font-size:20px;font-weight:700;border-radius:10px}
