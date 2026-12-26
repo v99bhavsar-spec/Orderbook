@@ -129,7 +129,58 @@ details>label{margin-top:6px}
 #login{position:fixed;inset:0;z-index:40;background:var(--bg);display:grid;place-items:center;padding:16px}
 #login>div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;display:grid;gap:12px;width:min(100%,360px)}
 </style>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700&family=Mukta:wght@400;600;700&display=swap">
+<!-- Sona connecting/loading fix (26 Dec 2026): app khulte hi pehle pal
+     logo+naam+spinner+seconds; blank screen kabhi nahi. Gate/login/data
+     taiyaar hote hi hat jata hai. Slow server par message badalta hai,
+     30 second par laal Phir try karo button. Halka inline, koi extra file nahi. -->
+<style id="sona-boot-style">
+#sona-boot{position:fixed;inset:0;z-index:20000;background:#fff7ed;display:grid;place-items:center;padding:20px;text-align:center;font-family:-apple-system,BlinkMacSystemFont,sans-serif}
+#sona-boot[hidden]{display:none!important}
+#sona-boot .card{display:grid;gap:12px;justify-items:center;width:min(100%,340px)}
+#sona-boot img{width:92px;height:92px;object-fit:contain;border-radius:20px}
+#sona-boot h1{margin:0;font-size:26px;color:#9a3412}
+#sona-boot .sub{margin:0;font-weight:700;color:#44403c}
+#sona-boot .spin{width:46px;height:46px;border-radius:50%;border:5px solid #fed7aa;border-top-color:#ea580c;animation:sona-spin .8s linear infinite}
+@keyframes sona-spin{to{transform:rotate(360deg)}}
+#sona-boot-msg{margin:0;font-size:18px;font-weight:800;color:#292524}
+#sona-boot-sec{margin:0;color:#78716c;font-weight:700}
+#sona-boot.fail{background:#fef2f2}
+#sona-boot.fail #sona-boot-msg{color:#b91c1c}
+#sona-boot-retry{background:#dc2626;color:#fff;border:0;border-radius:14px;padding:16px 22px;font-size:19px;font-weight:900;width:100%}
+#sona-boot-retry[hidden]{display:none!important}
+</style>
+<div id="sona-boot" role="status" aria-live="polite"><div class="card">
+<img src="icon-192.png" alt="" onerror="this.style.display='none'">
+<h1>Shri Krishna NX</h1><p class="sub">Orderbook</p>
+<div class="spin" aria-hidden="true"></div>
+<p id="sona-boot-msg">Connecting… data load ho raha hai, wait karo</p>
+<p id="sona-boot-sec">0 second</p>
+<button id="sona-boot-retry" type="button" hidden>🔄 Phir try karo</button>
+</div></div>
+<script id="sona-boot-script">
+(function(){'use strict';var t0=Date.now(),timer=null,msgEl=null,secEl=null,box=null,retry=null,failed=false,checking=true;
+function els(){box=document.getElementById('sona-boot');msgEl=document.getElementById('sona-boot-msg');secEl=document.getElementById('sona-boot-sec');retry=document.getElementById('sona-boot-retry');return box}
+function tick(){if(!els()||box.hidden)return;var sec=Math.floor((Date.now()-t0)/1000);
+ if(secEl)secEl.textContent=sec+' second';
+ if(failed)return;
+ if(msgEl){if(sec>=25)msgEl.textContent='Server bahut slow hai… phir bhi try ho raha hai';
+  else if(sec>=12)msgEl.textContent='Server slow hai, thoda aur wait karo…';
+  else if(sec>=5)msgEl.textContent='Data aa raha hai, wait karo…';}
+ if(sec>=30)fail('Data load nahi hua. Internet check karke phir try karo.');}
+function start(m){if(!els())return;checking=true;failed=false;box.classList.remove('fail');box.hidden=false;
+ if(retry)retry.hidden=true;if(m&&msgEl)msgEl.textContent=m;t0=Date.now();tick();
+ clearInterval(timer);timer=setInterval(tick,500)}
+function hide(){checking=false;if(!els())return;clearInterval(timer);box.hidden=true;failed=false}
+function fail(m){if(!els())return;failed=true;box.hidden=false;box.classList.add('fail');
+ if(msgEl)msgEl.textContent='✕ '+(m||'Data load nahi hua. Internet check karo.');
+ if(retry)retry.hidden=false;tick()}
+function message(m){if(els()&&!box.hidden&&msgEl&&!failed)msgEl.textContent=m}
+if(els()&&retry)retry.onclick=function(){location.reload()};
+window.__boot={start:start,hide:hide,fail:fail,message:message,
+ visible:function(){return !!(els()&&!box.hidden)},checking:function(){return checking}};
+start();})();
+</script>
+<link rel="preconnect" href="https://script.google.com"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700&family=Mukta:wght@400;600;700&display=swap" media="print" onload="this.media='all'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700&family=Mukta:wght@400;600;700&display=swap"></noscript>
 <div id="gate" hidden><div>
   <img class="logo" id="glogo" style="margin:0 auto;height:72px" alt="Shri Krishna NX and Beauty Palace">
   <h1 class="sr" style="position:static;width:auto;height:auto;clip:auto;font-size:20px;color:var(--fg)">Orderbook</h1>
@@ -726,8 +777,8 @@ $('obtn').onclick=async()=>{try{const j=await call({op:'ownerkey'});const u=loca
 $('ocopy').onclick=async()=>{try{await navigator.clipboard.writeText($('olink').value);$('omsg').textContent='Copied.'}catch(e){$('olink').select();$('omsg').textContent='Select and copy the link.'}};
 let started=false;
 function startData(){if(started)return;started=true;
-  const slow=setTimeout(()=>say('Still connecting. Check the internet.'),12000);
-  const listen=(q,name,set)=>q.onSnapshot(s=>{set(s.docs.map(d=>({...d.data(),id:d.id})));loaded[name]=true;clearTimeout(slow);if(/^(Connecting|Still)/.test($('note').textContent))say('');render()},e=>say(e?.code==='forbidden'?'':e?.code==='auth'?'Wrong password.':'Data could not be loaded. Check the internet and reload.'));
+  const slow=setTimeout(()=>{say('Still connecting. Check the internet.');window.__boot&&__boot.message('Server slow hai, thoda aur wait karo…')},12000);
+  const listen=(q,name,set)=>q.onSnapshot(s=>{set(s.docs.map(d=>({...d.data(),id:d.id})));loaded[name]=true;clearTimeout(slow);window.__boot&&__boot.hide();if(/^(Connecting|Still)/.test($('note').textContent))say('');render()},e=>{if(e?.code==='auth'){$('login').hidden=false;window.__boot&&__boot.hide()}else if(e?.code!=='forbidden'){window.__boot&&__boot.fail('Data load nahi hua. Internet check karke phir try karo.')}say(e?.code==='forbidden'?'':e?.code==='auth'?'Wrong password.':'Data could not be loaded. Check the internet and reload.')});
   listen(db.collection('companies'),'companies',d=>companies=d);
   if(ROLE!=='customer')listen(db.collection('locations'),'locations',d=>locs=d);
   if(ROLE==='customer'){loaded.parties=true;loaded.orders=true}else{
@@ -741,27 +792,27 @@ function startData(){if(started)return;started=true;
   const prof=()=>{try{return JSON.parse(localStorage.getItem('skn-prof')||'null')}catch(e){return null}};
   const enter=()=>{document.body.classList.toggle('sales',ROLE==='sales');document.body.classList.toggle('cust',ROLE==='customer');window.CUSTOMER=ROLE==='customer';if(ROLE==='sales'||ROLE==='customer')view('order');
     if(ROLE==='customer'){const p=prof()||{};parties=[{id:'me',name:p.name||'',town:p.town||'',phone:p.phone||''}];cart.party='me'}
-    if(ROLE==='owner')startCustomers();window.v2enter&&window.v2enter();$('gate').hidden=true;$('login').hidden=true;$('logout').hidden=false;say('');startData()};
+    if(ROLE==='owner')startCustomers();window.v2enter&&window.v2enter();$('gate').hidden=true;$('login').hidden=true;$('logout').hidden=false;say('');window.__boot&&__boot.start('Connecting… data load ho raha hai, wait karo');startData()};
   const err=e=>e?.code==='locked'?'Too many wrong attempts. Try again after 15 minutes.':e?.code==='auth'?'Wrong password. Forgot it? Type the recovery password.':'Could not reach Google. Check the internet. ['+String(e&&e.message||e).slice(0,160)+'] server:'+SCRIPT_URL.slice(-14,-5);
   $('logout').onclick=()=>window.v2logout();
   const go=async()=>{KEY=$('lpass').value.trim();SM=NORM10($('lmob').value);$('lmsg').textContent='Checking…';$('lgo').disabled=true;try{await doPing();try{localStorage.setItem('skn-key',KEY);localStorage.setItem('skn-sm',SM)}catch(e){}enter()}catch(e){$('lmsg').textContent=err(e)}$('lgo').disabled=false};
   $('lgo').onclick=go;$('lpass').onkeydown=e=>{if(e.key==='Enter')go()};
   try{const q=new URLSearchParams(location.search).get('o');if(q){KEY=q;localStorage.setItem('skn-key',q);history.replaceState(null,'',location.pathname)}}catch(e){}
   $('glogo').src=document.querySelector('#login img').src;
-  $('gowner').onclick=()=>{$('gate').hidden=true;$('login').hidden=false;$('lpass').focus()};
+  $('gowner').onclick=()=>{$('gate').hidden=true;$('login').hidden=false;window.__boot&&__boot.hide();$('lpass').focus()};
   $('lback').onclick=()=>{$('login').hidden=true;gate()};
-  if(KEY){try{await doPing();return enter()}catch(e){$('lmsg').textContent=err(e);$('login').hidden=false;return}}
+  if(KEY){try{await doPing();return enter()}catch(e){$('lmsg').textContent=err(e);$('login').hidden=false;window.__boot&&__boot.hide();return}}
   const gshow=id=>['gform','gotp','gwait','gblock'].forEach(x=>$(x).hidden=x!==id);
   let gt=0;
   async function check(p){
     clearTimeout(gt);let st;
-    try{const ds=await call({op:'devstatus'});st=ds.status;if(st==='revoked'){resetIdentity();gshow('gform');return}
+    try{const ds=await call({op:'devstatus'});st=ds.status;if(st==='revoked'){resetIdentity();window.__boot&&__boot.hide();gshow('gform');return}
       if(st==='none'){if(ds.otp&&!OTPOK){window.startOtp(p);return}const r=await call({op:'reqaccess',name:p.name,phone:p.phone,town:p.town});st=r.status||'pending'}
-    }catch(e){if(e?.code==='otp_required'){OTPOK=false;window.startOtp(p);return}gshow('gwait');$('gwtxt').textContent=e?.code==='busy'?'Too many requests right now. Trying again soon…':e?.code==='need_details'?'Please check your name and mobile number.':'Could not reach Google. Check the internet. Trying again…';gt=setTimeout(()=>check(p),6000);return}
-    if(st==='approved'){try{await doPing();return enter()}catch(e){gshow('gwait');gt=setTimeout(()=>check(p),6000);return}}
-    if(st==='blocked'||st==='rejected'){gshow('gblock');return}
-    gshow('gwait');$('gwtxt').textContent='Request sent. Waiting for the owner to approve… Keep this page open.';gt=setTimeout(()=>check(p),4000)}
-  function gate(){$('login').hidden=true;$('gate').hidden=false;const p=prof();if(!p){gshow('gform');return}$('gate').dataset.p='1';check(p)}
+    }catch(e){if(e?.code==='otp_required'){OTPOK=false;window.__boot&&__boot.hide();window.startOtp(p);return}window.__boot&&__boot.hide();gshow('gwait');$('gwtxt').textContent=e?.code==='busy'?'Too many requests right now. Trying again soon…':e?.code==='need_details'?'Please check your name and mobile number.':'Could not reach Google. Check the internet. Trying again…';gt=setTimeout(()=>check(p),6000);return}
+    if(st==='approved'){try{await doPing();return enter()}catch(e){window.__boot&&__boot.hide();gshow('gwait');gt=setTimeout(()=>check(p),6000);return}}
+    if(st==='blocked'||st==='rejected'){window.__boot&&__boot.hide();gshow('gblock');return}
+    window.__boot&&__boot.hide();gshow('gwait');$('gwtxt').textContent='Request sent. Waiting for the owner to approve… Keep this page open.';gt=setTimeout(()=>check(p),4000)}
+  function gate(){$('login').hidden=true;$('gate').hidden=false;const p=prof();if(!p){window.__boot&&__boot.hide();gshow('gform');return}$('gate').dataset.p='1';window.__boot&&__boot.start('Connecting… approval check ho raha hai, wait karo');check(p)}
   $('ggo').onclick=()=>{const name=$('gname').value.trim(),phone=$('gphone').value.replace(/[^\d+]/g,''),town=$('gtown').value.trim();
     if(!name){$('gmsg').textContent='Type your name or shop name.';return}if(!okMobile(NORM10(phone))){$('gmsg').textContent='Type a correct 10-digit mobile number.';return}
     const p={name,phone,town};try{localStorage.setItem('skn-prof',JSON.stringify(p))}catch(e){}$('gmsg').textContent='';check(p)};
@@ -5359,4 +5410,13 @@ a.sona-ext{min-height:44px}
 })();
 </script>
 <!-- /Sona external-links fix -->
+<!-- Sona boot safety net: gate/login/done screen khuli ho to overlay
+     kabhi upar na atke; data screen par overlay sirf load tak. -->
+<script id="sona-boot-safety">
+(function(){'use strict';if(window.__bootSafety)return;window.__bootSafety=1;
+ setInterval(function(){try{
+  var gate=document.getElementById('gate'),login=document.getElementById('login');
+  if(window.__boot&&!__boot.checking()&&((gate&&!gate.hidden)||(login&&!login.hidden)))__boot.hide()
+ }catch(e){}},700);})();
+</script>
 </body></html>
