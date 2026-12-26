@@ -156,10 +156,13 @@ details>label{margin-top:6px}
 .sona-logo-fill{position:absolute;inset:0;background:#3d1a96;-webkit-mask-image:var(--sona-letters);mask-image:var(--sona-letters);-webkit-mask-size:100% 100%;mask-size:100% 100%;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;animation:sona-logo-fill 3.2s linear infinite}
 @keyframes sona-logo-fill{0%{clip-path:inset(0 100% 0 0)}80%,100%{clip-path:inset(0 0 0 0)}}
 #sona-boot.fail .sona-logo-fill{animation:none;clip-path:none}
-.sona-company-waiting{display:grid;justify-items:center;gap:8px;padding:18px 8px;text-align:center;color:var(--mut);font-weight:800}
-.sona-company-waiting .sona-logo-anim{width:min(280px,82vw)}
+/* Company change waiting bhi app-start jaisa screen ke bilkul center me:
+   page flow ke neeche nahi, fixed full-screen overlay. Tap rokta nahi,
+   isliye loading ke beech company phir badli ja sakti hai. */
+.sona-company-waiting{position:fixed;inset:0;z-index:35;display:grid;place-content:center;justify-items:center;gap:12px;padding:20px;text-align:center;color:#44403c;font-weight:800;background:rgba(255,247,237,.94);pointer-events:none}
+.sona-company-waiting .sona-logo-anim{width:min(320px,88vw)}
 .sona-company-waiting[hidden]{display:none!important}
-.sona-company-waiting p{margin:0}
+.sona-company-waiting p{margin:0;font-size:18px}
 @media (prefers-reduced-motion:reduce){.sona-logo-fill{animation:none;clip-path:none}}
 </style>
 <div id="sona-boot" role="status" aria-live="polite"><div class="card">
@@ -5281,8 +5284,10 @@ a.sona-ext{min-height:44px}
 </script>
 <!-- /Sona external-links fix -->
 <!-- Sona approved logo company waiting (27 Dec 2026): company select ke
-     baad products load hote samay wahi approved logo fill dikhta hai.
-     Sirf Loading text dekhkar dikhta/chhupta hai; data/login/DB untouched. -->
+     baad products load hote samay wahi approved logo fill screen ke
+     bilkul center me dikhta hai (Order + Companies, app-start jaisa).
+     Sirf active screen + Loading text dekhkar dikhta/chhupta hai;
+     data/login/DB untouched. -->
 <script id="sona-logo-waiting-script">
 (function(){'use strict';if(window.__sonaLogoWaiting)return;window.__sonaLogoWaiting=1;
  function make(id,afterId){
@@ -5298,15 +5303,20 @@ a.sona-ext{min-height:44px}
  var orderBox=make('sona-order-logo-waiting','oempty');
  var companyBox=make('sona-company-logo-waiting','cempty');
  function loading(id){var e=document.getElementById(id);return !!(e&&/Loading products/.test(e.textContent||''))}
+ function active(id){var e=document.getElementById(id);return !!(e&&!e.hidden)}
  function sync(){
   var note=document.getElementById('note');
   var failed=!!(note&&/Products could not be loaded/.test(note.textContent||''));
-  if(orderBox)orderBox.hidden=failed||!loading('oempty');
-  if(companyBox)companyBox.hidden=failed||!loading('cempty');
+  if(orderBox)orderBox.hidden=failed||!active('v-order')||!loading('oempty');
+  if(companyBox)companyBox.hidden=failed||!active('v-companies')||!loading('cempty');
  }
  ['oempty','cempty','note'].forEach(function(id){
   var e=document.getElementById(id);
   if(e&&window.MutationObserver)new MutationObserver(sync).observe(e,{childList:true,characterData:true,subtree:true});
+ });
+ ['v-order','v-companies'].forEach(function(id){
+  var e=document.getElementById(id);
+  if(e&&window.MutationObserver)new MutationObserver(sync).observe(e,{attributes:true,attributeFilter:['hidden']});
  });
  ['ocompany','ccompany'].forEach(function(id){
   var e=document.getElementById(id);
