@@ -5182,4 +5182,181 @@ body.cust .nb-toggle,body.sales .nb-toggle{display:none!important}
 })();
 </script>
 <!-- /Sona company-discount update -->
+<!-- Sona WhatsApp-after-save fix (26 Dec 2026): iPhone Safari/PWA async
+     window.open block kar deta hai (order save ho jata tha, WhatsApp nahi
+     khulta tha). Ab save ke baad bada hara button aata hai; user ke apne
+     tap se WhatsApp khulta hai. Orders tab ke WhatsApp link bhi wahi
+     hara bada button, iPhone par same-tab deep link. -->
+<style id="sona-wa-fix-style">
+#done-box{z-index:10000!important}
+#done-box>div{width:min(100%,380px)}
+#done-text{font-size:19px;font-weight:800;line-height:1.45}
+#done-wa{display:block;background:#1faa55!important;border:2px solid #157347!important;
+  color:#fff!important;font-size:22px!important;font-weight:900!important;
+  padding:18px 14px!important;border-radius:16px!important;text-align:center;
+  text-decoration:none;box-shadow:0 8px 22px rgba(21,115,71,.35)}
+#done-wa[hidden]{display:none!important}
+#done-note{font-size:15px!important;font-weight:700;color:var(--fg)!important}
+#hlist a.sona-wa{background:#1faa55!important;border-color:#157347!important;
+  color:#fff!important;font-weight:900;font-size:16px;padding:13px 16px;
+  border-radius:12px;text-decoration:none;display:inline-block}
+</style>
+<script id="sona-wa-fix-script">
+(function(){
+  'use strict';
+  if(window.__waFix)return;window.__waFix=1;
+  var isIOS=/iPhone|iPad|iPod/i.test(navigator.userAgent||'')||
+    (navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  function phone10(v){var p=String(v||'').replace(/\D/g,'');
+    if(p.length===12&&p.indexOf('91')===0)p=p.slice(2);
+    return p.length===10?'91'+p:(p.length>10?p:'');}
+  function waUrl(o,phone){
+    var p=phone10(phone);
+    return 'https://wa.me/'+p+'?text='+encodeURIComponent(text(o,o.lines));
+  }
+  function fixAnchor(a){
+    if(!a)return a;
+    a.classList.add('sona-wa');
+    /* iPhone/PWA me target=_blank aksar blank/block hota hai; apne tap par
+       same-tab wa.me seedha WhatsApp app kholta hai. Desktop par naya tab. */
+    if(isIOS){a.removeAttribute('target');}
+    else{a.target='_blank';a.rel='noopener';}
+    return a;
+  }
+  /* save ke baad: window.open BILKUL nahi — bada hara button, user tap kare */
+  showOrderDone=function(o){
+    var ph=(typeof CFG!=='undefined'&&CFG.orderWa)||
+      ((typeof ROLE!=='undefined'&&ROLE==='customer')?'':(o.phone||o.custMobile||''));
+    var btn=document.getElementById('done-wa');
+    var note=document.getElementById('done-note');
+    var box=document.getElementById('done-box');
+    document.getElementById('done-text').textContent=
+      '✓ Order save ho gaya'+(o.orderNo?'\nOrder No: '+o.orderNo:'')+
+      '\n'+(o.custName||o.party||'')+'\nTotal: '+rs(o.net||0);
+    if(btn){
+      btn.href=waUrl(o,ph);
+      btn.textContent='💬 WhatsApp par bhejo';
+      btn.hidden=false;fixAnchor(btn);
+    }
+    if(note){
+      note.textContent=phone10(ph)
+        ?'Upar wale hare button ko tap karo — WhatsApp khulega, message taiyaar milega, wahan Send dabao.'
+        :'Upar wale hare button ko tap karo — WhatsApp khulega, number chuno, message taiyaar milega, wahan Send dabao.';
+      note.hidden=false;
+    }
+    if(box)box.hidden=false;
+    try{navigator.vibrate&&navigator.vibrate(120)}catch(e){}
+    if(typeof toast==='function')toast('Order save ho gaya');
+  };
+  /* Orders tab: purane card ke WhatsApp link bhi hare bade button;
+     customer phone khali ho to shop ke order number par jaye */
+  if(typeof historyCard==='function'){
+    var origHistoryCard=historyCard;
+    historyCard=function(o){
+      var n=origHistoryCard(o),origUpd=n.upd;
+      n.upd=function(r){
+        origUpd(r);
+        n.querySelectorAll('a[href*="wa.me"]').forEach(function(a){
+          fixAnchor(a);
+          if(/^https:\/\/wa\.me\/\?/.test(a.getAttribute('href')||'')&&
+             typeof CFG!=='undefined'&&CFG.orderWa){
+            a.href=waUrl(r,CFG.orderWa);
+          }
+          if(/WhatsApp full order/.test(a.textContent))
+            a.textContent='💬 WhatsApp par bhejo';
+        });
+      };
+      return n;
+    };
+  }
+  window.__waFixTest={isIOS:isIOS,waUrl:waUrl,fixAnchor:fixAnchor};
+})();
+</script>
+<!-- /Sona WhatsApp-after-save fix -->
+<!-- Sona external-links fix (26 Dec 2026): iPhone PWA me target=_blank aur
+     async programmatic click (window.open / a.click) block ho jate hain.
+     Saare bahar wale link (wa.me, tel, sms, mailto, http/https) user ke
+     apne tap se khulen: iPhone par same-tab deep link, desktop naya tab.
+     PDF/backup/CSV download bhi auto-click nahi — bada button tap karo.
+     Waiting/toast patti tap nahi rokegi. -->
+<style id="sona-ext-links-style">
+#sona-waiting{pointer-events:none!important}
+#toast{pointer-events:none!important}
+#toast .sona-save-retry{pointer-events:auto!important}
+a.sona-ext{min-height:44px}
+#sona-dl-box{position:fixed;inset:0;z-index:10001;background:#000b;display:grid;place-items:center;padding:20px}
+#sona-dl-box[hidden]{display:none!important}
+#sona-dl-card{background:var(--card);color:var(--fg);border:2px solid var(--ok);border-radius:18px;
+  padding:20px;display:grid;gap:12px;width:min(100%,380px);text-align:center}
+#sona-dl-name{font-weight:800;overflow-wrap:anywhere;margin:0}
+#sona-dl-go{display:block;background:#1faa55;color:#fff;font-size:21px;font-weight:900;
+  padding:17px 14px;border-radius:15px;text-decoration:none}
+#sona-dl-close{padding:12px;border-radius:12px;font-weight:800}
+</style>
+<script id="sona-ext-links-script">
+(function(){
+  'use strict';
+  if(window.__extLinks)return;window.__extLinks=1;
+  var isIOS=/iPhone|iPad|iPod/i.test(navigator.userAgent||'')||
+    (navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  function isExternal(a){
+    var h=a.getAttribute&&a.getAttribute('href')||'';
+    return /^(https?:|tel:|sms:|mailto:)/i.test(h)&&
+      !/^https?:\/\/(fonts\.googleapis|cdnjs\.cloudflare)/i.test(h);
+  }
+  function fix(a){
+    if(!a||a.tagName!=='A'||!isExternal(a))return a;
+    a.classList.add('sona-ext');
+    if(isIOS)a.removeAttribute('target');
+    else if(/^https?:/i.test(a.getAttribute('href'))){a.target='_blank';a.rel='noopener';}
+    return a;
+  }
+  function fixAll(root){
+    (root||document).querySelectorAll&&
+      (root||document).querySelectorAll('a[href]').forEach(fix);
+  }
+  fixAll(document);
+  try{new MutationObserver(function(ms){
+    ms.forEach(function(m){
+      m.addedNodes.forEach(function(n){
+        if(n.nodeType!==1)return;
+        if(n.tagName==='A')fix(n);else fixAll(n);
+      });
+      if(m.type==='attributes'&&m.target.tagName==='A')fix(m.target);
+    });
+  }).observe(document.body,{childList:true,subtree:true,
+    attributes:true,attributeFilter:['href']});}catch(e){}
+
+  /* PDF / backup / CSV: async a.click() iPhone par block hota hai.
+     File taiyaar karke bada button dikhao, user tap se khule/save ho. */
+  var dlBox=document.createElement('div');dlBox.id='sona-dl-box';dlBox.hidden=true;
+  dlBox.innerHTML='<div id="sona-dl-card" role="alertdialog">'
+    +'<p id="sona-dl-name"></p>'
+    +'<a id="sona-dl-go" href="#">📄 Kholo / Save karo</a>'
+    +'<div>Button tap karo — file khulegi, wahan se Share/Save kar sakte ho.</div>'
+    +'<button type="button" id="sona-dl-close">Band karo</button></div>';
+  document.body.appendChild(dlBox);
+  var dlGo=dlBox.querySelector('#sona-dl-go'),
+      dlName=dlBox.querySelector('#sona-dl-name'),dlUrl='';
+  dlBox.querySelector('#sona-dl-close').addEventListener('click',function(){
+    dlBox.hidden=true;
+    if(dlUrl)setTimeout(function(){try{URL.revokeObjectURL(dlUrl)}catch(e){}},60000);
+  });
+  if(typeof downloads!=='undefined'&&downloads&&downloads.save){
+    downloads.save=async function(o){
+      dlUrl=URL.createObjectURL(o.data);
+      dlGo.href=dlUrl;
+      dlGo.setAttribute('download',o.filename||'file');
+      if(isIOS)dlGo.removeAttribute('target');
+      else{dlGo.target='_blank';dlGo.rel='noopener';}
+      dlName.textContent='✓ File taiyaar hai: '+(o.filename||'file');
+      dlGo.textContent=/\.pdf$/i.test(o.filename||'')
+        ?'📄 PDF kholo / Save karo':'⬇️ File kholo / Save karo';
+      dlBox.hidden=false;
+    };
+  }
+  window.__extLinksTest={isIOS:isIOS,fix:fix,fixAll:fixAll,isExternal:isExternal};
+})();
+</script>
+<!-- /Sona external-links fix -->
 </body></html>
