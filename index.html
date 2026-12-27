@@ -5341,7 +5341,8 @@ a.sona-ext{min-height:44px}
      generic update hai, Code.gs badalna nahi padta), isliye reload, dusra
      phone aur customer screen par wahi kram dikhta hai.
      CUTLERY GOODS me category kram: sindoor/kumkum, kanghi, brush,
-     powder, kajal, mehndi, cream, dhaga, baaki aakhir me. Ek button se maujooda
+     powder, kajal, mehndi, cream/cosmetic (scrub, soap, aloe gel,
+     apricot, lipstick, ENZO spray), dhaga/ribbon/hair pin, baaki aakhir. Ek button se maujooda
      saare product is kram me set ho jate hain; naya product (add/import,
      bina ord wala) apni category ki line me hi aata hai, aakhir me mix
      nahi hota. Haath se badla kram (manual) naam badalne par nahi hilta.
@@ -5367,26 +5368,38 @@ body.cust .ord-row,body.sales .ord-row{display:none!important}
  function isCutleryName(n){return /CUTLERY/i.test(String(n||''))}
  function isCutlery(){var c=curCompany();return !!(c&&isCutleryName(c.name))}
  /* category kram Vishal ka: sindoor/kumkum pehle, phir kanghi,
-    brush, powder, kajal, mehndi, cream, dhaga, baaki sab aakhir me */
+    brush, powder, kajal, mehndi, cream/cosmetic, dhaga/ribbon/hair
+    pin, baaki sab aakhir me. Pehchan me khaas dhyaan: SCRUB BRUSH
+    brush line me rahega (cosmetic scrub nahi), aur KAJAL brand wali
+    MEHNDI mehndi line me rahegi (kajal nahi) - isliye pehchan ka
+    kram display kram se alag rakha hai. */
  var CATS=[
   ['SINDOOR','SINDUR','KUMKUM','KUM KUM'],
   ['KANGHI','COMB'],
   ['BRUSH'],
-  ['POWDER','TALC'],
+  ['POWDER','TALCUM','TALC'],
   ['KAJAL','EYELINER','EYE LINER'],
   ['MEHNDI','MEHANDI','HENNA'],
-  ['CREAM'],
-  ['DHAGA','THREAD']
+  ['CREAM','SCRUB','SOAP','ALOEVERA','ALOE','GEL','APRICOT',
+   'LIPSTICK','LIP STICK','SPRAY','ENZO','MASK','LOTION','SERUM',
+   'FACE WASH','FACEWASH','BLEACH','NAIL POLISH','NAIL PAINT',
+   'SHAMPOO','CONDITIONER','HAIR OIL','PERFUME','DEODORANT',
+   'FOUNDATION','COMPACT','MASCARA','BLUSH','TONER','CLEANSER',
+   'MOISTURIZER','MOISTURISER','SUNSCREEN','WAX','HAIR REMOVER',
+   'HAIR REMOVING'],
+  ['DHAGA','THREAD','RIBBON','HAIR PIN','HAIRPIN','SAFETY PIN',
+   'BOBBY PIN','HAIR CLIP']
  ];
+ var CAT_CHECK=[0,1,2,3,5,4,6,7];
  function catRank(name){
-  var n=String(name||'').toUpperCase(),best=CATS.length,bestAt=1e9;
-  CATS.forEach(function(words,r){
-   words.forEach(function(w){
-    var i=n.indexOf(w);
-    if(i>=0&&i<bestAt){bestAt=i;best=r}
-   });
-  });
-  return best;
+  var n=' '+String(name||'').toUpperCase().replace(/[^A-Z0-9]+/g,' ')+' ';
+  for(var k=0;k<CAT_CHECK.length;k++){
+   var r=CAT_CHECK[k],words=CATS[r];
+   for(var i=0;i<words.length;i++){
+    if(n.indexOf(' '+words[i]+' ')>=0)return r;
+   }
+  }
+  return CATS.length;
  }
  function ordOf(p){
   var v=p&&p.ord;
@@ -5396,6 +5409,16 @@ body.cust .ord-row,body.sales .ord-row{display:none!important}
     usi category ke aakhri product ke baad, agli category se pehle.
     (Import se aaya product bhi aakhir me mix nahi hoga.) */
  function sorted(list,cut){
+  /* category button se set kiya kram (ordSrc cat) nayi pehchan par
+     turant sahi line me dikhe, button dobara dabana na pade. Haath se
+     badla (manual) kram ho to ye nahi chalega, ord hi chalega. */
+  if(cut&&list.some(function(p){return p.ordSrc==='cat'})&&
+     !list.some(function(p){return p.ordSrc==='manual'})){
+   return list.slice().sort(function(a,b){
+    return catRank(a.name)-catRank(b.name)||
+     ((ordOf(a)===null?1e12:ordOf(a))-(ordOf(b)===null?1e12:ordOf(b)))||
+     (Number(a.at)||0)-(Number(b.at)||0)});
+  }
   var withOrd=list.filter(function(p){return ordOf(p)!==null})
     .sort(function(a,b){return ordOf(a)-ordOf(b)||(Number(a.at)||0)-(Number(b.at)||0)});
   var noOrd=list.filter(function(p){return ordOf(p)===null})
@@ -5475,7 +5498,7 @@ body.cust .ord-row,body.sales .ord-row{display:none!important}
    var d=catRank(a.name)-catRank(b.name);
    return d||0; /* stable: category ke andar purana kram bana rahe */
   });
-  saveOrder(list,'cat','✓ Category kram set ho gaya — sindoor/kumkum, kanghi, brush, powder, kajal, mehndi, cream, dhaga, baaki aakhir me');
+  saveOrder(list,'cat','✓ Category kram set ho gaya — sindoor/kumkum, kanghi, brush, powder, kajal, mehndi, cream/cosmetic, dhaga/ribbon/hair pin, baaki aakhir me');
  }
  /* ---------- Companies screen: category button (sirf CUTLERY, owner) ---------- */
  var bar=null,barBtn=null;
@@ -5484,7 +5507,7 @@ body.cust .ord-row,body.sales .ord-row{display:none!important}
   if(!clist||bar)return;
   bar=document.createElement('div');bar.id='sona-ord-bar';bar.hidden=true;
   barBtn=document.createElement('button');barBtn.type='button';
-  barBtn.textContent='↕ Category kram set karo (sindoor/kumkum → kanghi → brush → powder → kajal → mehndi → cream → dhaga → baaki aakhir me)';
+  barBtn.textContent='↕ Category kram set karo (sindoor/kumkum → kanghi → brush → powder → kajal → mehndi → cream/cosmetic → dhaga/ribbon/hair pin → baaki aakhir me)';
   barBtn.onclick=categoryOrder;
   var hint=document.createElement('p');hint.className='mut';
   hint.textContent='Har product ke neeche Kram number likhkar ya ⬆ Upar / ⬇ Neeche dabakar bhi jagah badal sakte ho. Naya product apni category ki line me hi aayega.';
