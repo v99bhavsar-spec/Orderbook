@@ -5334,4 +5334,272 @@ a.sona-ext{min-height:44px}
   if(window.__boot&&!__boot.checking()&&((gate&&!gate.hidden)||(login&&!login.hidden)))__boot.hide()
  }catch(e){}},700);})();
 </script>
+<!-- Sona product-order update (27 Dec 2026): owner product ka kram badal
+     sakta hai (Companies screen par har product par Kram number + Upar/
+     Neeche button). Kram product record par 'ord' number me save hota hai
+     (usi update path se jisse rate/name/hidden save hote hain - backend
+     generic update hai, Code.gs badalna nahi padta), isliye reload, dusra
+     phone aur customer screen par wahi kram dikhta hai.
+     CUTLERY GOODS me category kram: kanghi, brush, powder, kajal,
+     sindoor, mehndi, cream, dhaga, baaki aakhir me. Ek button se maujooda
+     saare product is kram me set ho jate hain; naya product (add/import,
+     bina ord wala) apni category ki line me hi aata hai, aakhir me mix
+     nahi hota. Haath se badla kram (manual) naam badalne par nahi hilta.
+     Kram sirf owner badal sakta hai; customer/salesman ko koi button ya
+     type/rate ki jaankari nahi dikhti. Photo size bilkul nahi badla.
+     Is poore block ko hatane se ye feature band ho jayega (ord data
+     record par reh jayega, purana at-kram wapas aa jayega). -->
+<style id="sona-prod-order-style">
+.ord-row{display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap}
+.ord-row .ord-lab{font-weight:700}
+.ord-row input{width:64px;min-height:44px;font-size:16px;text-align:center}
+.ord-row button{min-height:44px;font-size:15px;font-weight:700;border-radius:10px;padding:0 14px}
+.ord-row button:disabled{opacity:.45}
+#sona-ord-bar{margin:8px 0}
+#sona-ord-bar button{width:100%;min-height:48px;font-size:16px;font-weight:700;border-radius:10px}
+body.cust .ord-row,body.sales .ord-row{display:none!important}
+</style>
+<script id="sona-prod-order">
+(function(){'use strict';
+ if(window.__sonaProdOrder)return;window.__sonaProdOrder=1;
+ function isOwner(){return typeof ROLE==='undefined'||ROLE==='owner'}
+ function curCompany(){try{return (typeof company==='function'&&typeof cid!=='undefined'&&cid)?company(cid):null}catch(e){return null}}
+ function isCutleryName(n){return /CUTLERY/i.test(String(n||''))}
+ function isCutlery(){var c=curCompany();return !!(c&&isCutleryName(c.name))}
+ /* category kram Vishal ka: kanghi, brush, powder, kajal, sindoor,
+    mehndi, cream, dhaga, baaki sab aakhir me */
+ var CATS=[
+  ['KANGHI','COMB'],
+  ['BRUSH'],
+  ['POWDER','TALC'],
+  ['KAJAL','EYELINER','EYE LINER'],
+  ['SINDOOR','SINDUR'],
+  ['MEHNDI','MEHANDI','HENNA'],
+  ['CREAM'],
+  ['DHAGA','THREAD']
+ ];
+ function catRank(name){
+  var n=String(name||'').toUpperCase(),best=CATS.length,bestAt=1e9;
+  CATS.forEach(function(words,r){
+   words.forEach(function(w){
+    var i=n.indexOf(w);
+    if(i>=0&&i<bestAt){bestAt=i;best=r}
+   });
+  });
+  return best;
+ }
+ function ordOf(p){
+  var v=p&&p.ord;
+  return (v!==undefined&&v!==null&&v!==''&&isFinite(Number(v)))?Number(v):null;
+ }
+ /* bina ord wala naya CUTLERY product apni category line me ghusega:
+    usi category ke aakhri product ke baad, agli category se pehle.
+    (Import se aaya product bhi aakhir me mix nahi hoga.) */
+ function sorted(list,cut){
+  var withOrd=list.filter(function(p){return ordOf(p)!==null})
+    .sort(function(a,b){return ordOf(a)-ordOf(b)||(Number(a.at)||0)-(Number(b.at)||0)});
+  var noOrd=list.filter(function(p){return ordOf(p)===null})
+    .sort(function(a,b){return (Number(a.at)||0)-(Number(b.at)||0)});
+  if(!cut)return withOrd.concat(noOrd);
+  var out=withOrd.slice();
+  if(!out.length){
+   return noOrd.slice().sort(function(a,b){
+    return catRank(a.name)-catRank(b.name)||(Number(a.at)||0)-(Number(b.at)||0)});
+  }
+  noOrd.forEach(function(p){
+   var rank=catRank(p.name),at=out.length;
+   for(var i=out.length-1;i>=0;i--){
+    if(catRank(out[i].name)===rank){at=i+1;break}
+   }
+   if(at===out.length){
+    for(var j=0;j<out.length;j++){
+     if(catRank(out[j].name)>rank){at=j;break}
+    }
+   }
+   out.splice(at,0,p);
+  });
+  return out;
+ }
+ function sortCurrent(){
+  try{
+   if(typeof products==='undefined'||!Array.isArray(products)||products.length<2)return;
+   var s=sorted(products,isCutlery());
+   for(var i=0;i<s.length;i++)products[i]=s[i];
+  }catch(e){}
+ }
+ /* poori company ka kram ek saath save: ord=(i+1)*10, src manual/cat.
+    Ek-ek update, progress note, fail par saaf ✕ aur wahi se phir try. */
+ var saving=false;
+ async function saveOrder(list,src,okMsg){
+  if(saving)return false;
+  if(typeof db==='undefined'||!db||typeof cid==='undefined'||!cid){
+   if(typeof say==='function')say('✕ Kram save nahi hua — connection nahi hai. Internet check karke phir try karo.');
+   return false;
+  }
+  saving=true;
+  var at=cid,done=0;
+  try{
+   for(var i=0;i<list.length;i++){
+    var p=list[i],ord=(i+1)*10;
+    if(ordOf(p)===ord&&p.ordSrc===src){done++;continue}
+    if(typeof say==='function')say('Kram save ho raha hai '+(i+1)+' / '+list.length+'…');
+    var ok=await write(db.doc('companies/'+at+'/products/'+p.id).update({ord:ord,ordSrc:src}));
+    if(!ok){
+     if(typeof say==='function')say('✕ Kram poora save nahi hua ('+done+' / '+list.length+' hue). Internet check karke button phir dabao, wahi se aage badhega.');
+     return false;
+    }
+    p.ord=ord;p.ordSrc=src;done++;
+   }
+   if(typeof say==='function')say('');
+   if(typeof toast==='function')toast(okMsg||'✓ Kram save ho gaya');
+   return true;
+  }finally{
+   saving=false;
+   if(typeof render==='function')render();
+  }
+ }
+ function moveProduct(id,dirOrPos){
+  if(!isOwner()||saving)return;
+  var list=sorted(products,isCutlery());
+  var i=list.findIndex(function(p){return p.id===id});
+  if(i<0)return;
+  var j=(dirOrPos==='up')?i-1:(dirOrPos==='down')?i+1:Math.max(0,Math.min(list.length-1,dirOrPos-1));
+  if(j===i||j<0||j>=list.length)return;
+  var item=list.splice(i,1)[0];
+  list.splice(j,0,item);
+  saveOrder(list,'manual','✓ Kram save ho gaya — '+String(item.name||'Product')+' ab number '+(j+1)+' par hai');
+ }
+ function categoryOrder(){
+  if(!isOwner()||saving)return;
+  var list=sorted(products,true).sort(function(a,b){
+   var d=catRank(a.name)-catRank(b.name);
+   return d||0; /* stable: category ke andar purana kram bana rahe */
+  });
+  saveOrder(list,'cat','✓ Category kram set ho gaya — kanghi, brush, powder, kajal, sindoor, mehndi, cream, dhaga, baaki aakhir me');
+ }
+ /* ---------- Companies screen: category button (sirf CUTLERY, owner) ---------- */
+ var bar=null,barBtn=null;
+ function buildBar(){
+  var clist=document.getElementById('clist');
+  if(!clist||bar)return;
+  bar=document.createElement('div');bar.id='sona-ord-bar';bar.hidden=true;
+  barBtn=document.createElement('button');barBtn.type='button';
+  barBtn.textContent='↕ Category kram set karo (kanghi → brush → powder → kajal → sindoor → mehndi → cream → dhaga → baaki aakhir me)';
+  barBtn.onclick=categoryOrder;
+  var hint=document.createElement('p');hint.className='mut';
+  hint.textContent='Har product ke neeche Kram number likhkar ya ⬆ Upar / ⬇ Neeche dabakar bhi jagah badal sakte ho. Naya product apni category ki line me hi aayega.';
+  bar.append(barBtn,hint);
+  clist.parentNode.insertBefore(bar,clist);
+ }
+ function paintBar(){
+  buildBar();
+  if(bar)bar.hidden=!(isOwner()&&isCutlery());
+ }
+ /* ---------- har admin card par Kram number + Upar/Neeche (owner) ---------- */
+ if(typeof adminCard==='function'){
+  var origAdminCard=adminCard;
+  adminCard=function(p){
+   var n=origAdminCard(p),cur=p;
+   var row=document.createElement('div');row.className='ord-row';
+   var lab=document.createElement('span');lab.className='ord-lab';lab.textContent='↕ Kram';
+   var inp=document.createElement('input');
+   inp.inputMode='numeric';inp.setAttribute('aria-label','Kram number');
+   var up=document.createElement('button');up.type='button';up.textContent='⬆ Upar';
+   var dn=document.createElement('button');dn.type='button';dn.textContent='⬇ Neeche';
+   var note=document.createElement('span');note.className='mut';
+   row.append(lab,inp,up,dn,note);
+   n.append(row);
+   up.onclick=function(){moveProduct(cur.id,'up')};
+   dn.onclick=function(){moveProduct(cur.id,'down')};
+   inp.onchange=function(){
+    var v=parseInt(inp.value,10);
+    if(!isFinite(v)||v<1){paint();return}
+    moveProduct(cur.id,v);
+   };
+   function paint(){
+    var owner=isOwner();
+    row.hidden=!owner;
+    if(!owner)return;
+    var list=(typeof products!=='undefined'&&Array.isArray(products))?sorted(products,isCutlery()):[];
+    var i=list.findIndex(function(x){return x.id===cur.id});
+    if(document.activeElement!==inp)inp.value=i>=0?String(i+1):'';
+    var searching=!!(document.getElementById('csearch')&&document.getElementById('csearch').value.trim());
+    up.disabled=saving||searching||i<=0;
+    dn.disabled=saving||searching||i<0||i>=list.length-1;
+    inp.disabled=saving||searching;
+    note.textContent=searching?'Search saaf karo, phir kram badlo':'';
+   }
+   var origUpd=n.upd;
+   n.upd=function(r){cur=r;origUpd(r);paint()};
+   return n;
+  };
+ }
+ /* ---------- render se pehle kram lagao (owner/salesman/customer sab) ---------- */
+ if(typeof render==='function'){
+  var origRender=render;
+  render=function(){sortCurrent();var r=origRender.apply(this,arguments);paintBar();return r};
+ }
+ /* ---------- naya product: apni category line me ord ke saath save ---------- */
+ function autoOrd(name,companyName){
+  var cut=isCutleryName(companyName);
+  var list=(typeof products!=='undefined'&&Array.isArray(products))?sorted(products,cut):[];
+  if(!list.length)return 10;
+  var idx=list.length;
+  if(cut){
+   var rank=catRank(name);idx=-1;
+   for(var i=list.length-1;i>=0;i--){
+    if(catRank(list[i].name)===rank){idx=i+1;break}
+   }
+   if(idx<0){
+    idx=list.length;
+    for(var j=0;j<list.length;j++){
+     if(catRank(list[j].name)>rank){idx=j;break}
+    }
+   }
+  }
+  var before=idx>0?ordOf(list[idx-1]):null;
+  var after=idx<list.length?ordOf(list[idx]):null;
+  if(before!==null&&after!==null)return (before+after)/2;
+  if(before!==null)return before+10;
+  if(after!==null)return after-10;
+  return (idx+1)*10;
+ }
+ if(typeof addProduct==='function'){
+  var origAdd=addProduct;
+  addProduct=function(at,canvas,info,seq){
+   info=info||{};
+   if(ordOf(info)===null&&typeof cid!=='undefined'&&at===cid){
+    var c=curCompany();
+    info=Object.assign({},info,{ord:autoOrd(info.name,c&&c.name),ordSrc:'auto'});
+   }
+   return origAdd(at,canvas,info,seq);
+  };
+ }
+ /* naam badle to auto/cat wala product nayi category line me chala jaye;
+    haath se set kiya (manual) kram naam badalne par nahi hilta */
+ if(typeof saveProduct==='function'){
+  var origSave=saveProduct;
+  saveProduct=async function(c,old,change){
+   var ok=await origSave(c,old,change);
+   try{
+    if(ok&&change&&change.name&&old&&old.ordSrc!=='manual'&&
+       typeof cid!=='undefined'&&c===cid&&isCutlery()&&
+       catRank(change.name)!==catRank(old.name)){
+     var ord=autoOrd(change.name,curCompany()&&curCompany().name);
+     if(await write(db.doc('companies/'+c+'/products/'+old.id).update({ord:ord,ordSrc:'auto'}))){
+      old.ord=ord;old.ordSrc='auto';
+      if(typeof toast==='function')toast('✓ Product apni category ki line me lag gaya');
+      if(typeof render==='function')render();
+     }
+    }
+   }catch(e){}
+   return ok;
+  };
+ }
+ paintBar();
+ window.__prodOrder={catRank:catRank,sorted:sorted,move:moveProduct,
+  categoryOrder:categoryOrder,autoOrd:autoOrd};
+})();
+</script>
+<!-- /Sona product-order update -->
 </body></html>
