@@ -6578,7 +6578,7 @@ body.cust .sona-cat-pencil,body.sales .sona-cat-pencil,body.cust #sona-cat-add,b
    /* bahar sirf arrow dikhega, category ka naam aria-label me */
    var m=/^‹\s*(.+)$/.exec(a.textContent||'');
    if(m){a.setAttribute('aria-label','Category patti kholo: '+m[1]);a.title=m[1]}
-   if(a.textContent!=='«')a.textContent='«';
+   if(a.textContent!=='<<<<')a.textContent='<<<<';
    if(!a.__sonaFixedClick){a.__sonaFixedClick=1;
     a.addEventListener('click',function(e){
      e.stopPropagation();
@@ -6663,7 +6663,7 @@ body.cust .sona-cat-pencil,body.sales .sona-cat-pencil,body.cust #sona-cat-add,b
 #sona-cat-arrow::after{content:""!important;display:none!important}
 #sona-cat-arrow::before{content:""!important;display:none!important}
 </style>
-<script id="sona-arrow-only-script">(function(){function fix(){var a=document.getElementById('sona-cat-arrow');if(a&&a.textContent!=='«'){a.textContent='«';a.setAttribute('aria-label','Category patti kholo');a.title=''}}fix();new MutationObserver(fix).observe(document.body,{childList:true,subtree:true,characterData:true});setInterval(fix,1000)})();</script>
+<script id="sona-arrow-only-script">(function(){function fix(){var a=document.getElementById('sona-cat-arrow');if(a&&a.textContent!=='<<<<'){a.textContent='<<<<';a.setAttribute('aria-label','Category patti kholo');a.title=''}}fix();new MutationObserver(fix).observe(document.body,{childList:true,subtree:true,characterData:true});setInterval(fix,1000)})();</script>
 <!-- Sona logo smooth train (28 Dec 2026): letter steps band. Krishna+NX
      asli purple rang left se right lagatar smooth train jaise bharta hai,
      kinara naram (feather) hai isliye koi letter aadha kata nahi dikhta;
@@ -6697,5 +6697,14 @@ body.cust .sona-cat-pencil,body.sales .sona-cat-pencil,body.cust #sona-cat-add,b
 #sona-cat-arrow{width:36px!important;min-width:36px!important;height:36px!important;min-height:36px!important;padding:0!important;border:0!important;border-radius:10px 0 0 10px!important;background:#f97316!important;color:#fff!important;font-size:20px!important;font-weight:900!important;line-height:36px!important;text-align:center!important;box-shadow:none!important;animation:none!important}
 #sona-cat-arrow::after,#sona-cat-arrow::before{content:""!important;display:none!important}
 </style>
-<script id="sona-arrow-double-script">(function(){function fix(){var a=document.getElementById('sona-cat-arrow');if(a){if(a.textContent!=='«')a.textContent='«';a.title=''}}fix();new MutationObserver(fix).observe(document.body,{childList:true,subtree:true,characterData:true});setInterval(fix,1000)})();</script>
+<script id="sona-arrow-double-script">(function(){function fix(){var a=document.getElementById('sona-cat-arrow');if(a){if(a.textContent!=='<<<<')a.textContent='<<<<';a.title=''}}fix();new MutationObserver(fix).observe(document.body,{childList:true,subtree:true,characterData:true});setInterval(fix,1000)})();</script>
+<!-- Sona arrow quad orange (29 Dec 2026): patti chhupi ho to bahar sirf
+     <<<< saaf pura, orange simple, easy tap, right edge kata/gola nahi,
+     Category text nahi. Logo/category/database sab same. -->
+<style id="sona-arrow-quad-style">
+#sona-cat-tabs.sona-cat-collapsed{transform:translateX(calc(100% - 78px))!important;overflow:visible!important}
+#sona-cat-arrow{width:72px!important;min-width:72px!important;height:44px!important;min-height:44px!important;padding:0 4px!important;border:0!important;border-radius:10px!important;background:#f97316!important;color:#fff!important;font-size:23px!important;font-weight:900!important;line-height:44px!important;letter-spacing:0!important;text-align:center!important;white-space:nowrap!important;overflow:visible!important;box-sizing:border-box!important;box-shadow:none!important;animation:none!important}
+#sona-cat-arrow::after,#sona-cat-arrow::before{content:""!important;display:none!important}
+</style>
+<script id="sona-arrow-quad-script">(function(){function fix(){var a=document.getElementById('sona-cat-arrow');if(a){if(a.textContent!=='<<<<')a.textContent='<<<<';a.title=''}}fix();new MutationObserver(fix).observe(document.body,{childList:true,subtree:true,characterData:true});setInterval(fix,1000)})();</script>
 </body></html>
