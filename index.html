@@ -2253,7 +2253,7 @@ body.cust .ctype-lab,body.cust .ctype-btn,body.cust .ctype-box{display:none!impo
         var c=j.companies[ci];m.textContent='Company: '+c.name;
         var cur=companies.find(function(x){return x.name.trim().toLowerCase()===c.name.trim().toLowerCase()});
         var cid2=cur&&cur.id;
-        if(!cid2){var r0=db.collection('companies').doc();await r0.set({name:c.name,pct:c.pct||''});cid2=r0.id;nc++}
+        if(!cid2){var r0=db.collection('companies').doc();var co={name:c.name,pct:c.pct||''};if(c.catTabs===true||c.catTabs===false)co.catTabs=c.catTabs;await r0.set(co);cid2=r0.id;nc++}
         /* existing products by name|mrp -> doc ids (for photo-only update) */
         var have=new Map();
         (await db.collection('companies/'+cid2+'/products').get()).docs.forEach(function(d){
@@ -2285,6 +2285,7 @@ body.cust .ctype-lab,body.cust .ctype-btn,body.cust .ctype-box{display:none!impo
           if(p.photo){try{var bl=await (await fetch(p.photo)).blob();url=(await assets.upload(bl)).url}catch(e){}}
           var nd={name:p.name,mrp:p.mrp,off:p.off,rate:p.rate,rates:normRates(p),set:p.set,scheme:p.scheme,photo:url,at:Date.now()+(seq++)};
           if(p.grp)nd.grp=p.grp;if(p.base)nd.base=p.base;if(p.size)nd.size=p.size;
+          if(p.category)nd.category=String(p.category).trim().toUpperCase();
           if(p.hidden===true||p.hidden==='true')nd.hidden=true;
           if(p.shades&&window.__shade)nd.shades=window.__shade.normShades(p.shades);
           await db.collection('companies/'+cid2+'/products').doc().set(nd);
@@ -5341,7 +5342,8 @@ a.sona-ext{min-height:44px}
      generic update hai, Code.gs badalna nahi padta), isliye reload, dusra
      phone aur customer screen par wahi kram dikhta hai.
      CUTLERY GOODS me category kram: sindoor/kumkum, kanghi, brush,
-     powder, kajal, mehndi, cream/cosmetic (scrub, soap, aloe gel,
+     powder, kajal, mehndi, lipstick, aarsi, kainchi,
+     cream/cosmetic (scrub, soap, aloe gel,
      apricot, lipstick, ENZO spray), dhaga/ribbon/hair pin, baaki aakhir. Ek button se maujooda
      saare product is kram me set ho jate hain; naya product (add/import,
      bina ord wala) apni category ki line me hi aata hai, aakhir me mix
@@ -5368,20 +5370,24 @@ body.cust .ord-row,body.sales .ord-row{display:none!important}
  function isCutleryName(n){return /CUTLERY/i.test(String(n||''))}
  function isCutlery(){var c=curCompany();return !!(c&&isCutleryName(c.name))}
  /* category kram Vishal ka: sindoor/kumkum pehle, phir kanghi,
-    brush, powder, kajal, mehndi, cream/cosmetic, dhaga/ribbon/hair
+    brush, powder, kajal, mehndi, lipstick, aarsi, kainchi,
+    cream/cosmetic, dhaga/ribbon/hair
     pin, baaki sab aakhir me. Pehchan me khaas dhyaan: SCRUB BRUSH
     brush line me rahega (cosmetic scrub nahi), aur KAJAL brand wali
     MEHNDI mehndi line me rahegi (kajal nahi) - isliye pehchan ka
     kram display kram se alag rakha hai. */
  var CATS=[
   ['SINDOOR','SINDUR','KUMKUM','KUM KUM'],
-  ['KANGHI','COMB'],
+  ['KANGHI','COMB','FANI'],
   ['BRUSH'],
   ['POWDER','TALCUM','TALC'],
   ['KAJAL','EYELINER','EYE LINER'],
   ['MEHNDI','MEHANDI','HENNA'],
+  ['LIPSTICK','LIP STICK','LIP COLOUR','LIP COLOR'],
+  ['AARSI','ARSI','MIRROR','SHEESHA','SHISHA'],
+  ['KAINCHI','KAINCHEE','SCISSOR','SCISSORS'],
   ['CREAM','SCRUB','SOAP','ALOEVERA','ALOE','GEL','APRICOT',
-   'LIPSTICK','LIP STICK','SPRAY','ENZO','MASK','LOTION','SERUM',
+   'SPRAY','ENZO','MASK','LOTION','SERUM',
    'FACE WASH','FACEWASH','BLEACH','NAIL POLISH','NAIL PAINT',
    'SHAMPOO','CONDITIONER','HAIR OIL','PERFUME','DEODORANT',
    'FOUNDATION','COMPACT','MASCARA','BLUSH','TONER','CLEANSER',
@@ -5390,7 +5396,7 @@ body.cust .ord-row,body.sales .ord-row{display:none!important}
   ['DHAGA','THREAD','RIBBON','HAIR PIN','HAIRPIN','SAFETY PIN',
    'BOBBY PIN','HAIR CLIP']
  ];
- var CAT_CHECK=[0,1,2,3,5,4,6,7];
+ var CAT_CHECK=[0,1,2,3,5,6,7,8,4,10,9];
  function catRank(name){
   var n=' '+String(name||'').toUpperCase().replace(/[^A-Z0-9]+/g,' ')+' ';
   for(var k=0;k<CAT_CHECK.length;k++){
@@ -5498,7 +5504,7 @@ body.cust .ord-row,body.sales .ord-row{display:none!important}
    var d=catRank(a.name)-catRank(b.name);
    return d||0; /* stable: category ke andar purana kram bana rahe */
   });
-  saveOrder(list,'cat','✓ Category kram set ho gaya — sindoor/kumkum, kanghi, brush, powder, kajal, mehndi, cream/cosmetic, dhaga/ribbon/hair pin, baaki aakhir me');
+  saveOrder(list,'cat','✓ Category kram set ho gaya — sindoor/kumkum, kanghi, brush, powder, kajal, mehndi, lipstick, aarsi, kainchi, cream/cosmetic, dhaga/ribbon/hair pin aakhir me');
  }
  /* ---------- Companies screen: category button (sirf CUTLERY, owner) ---------- */
  var bar=null,barBtn=null;
@@ -5507,7 +5513,7 @@ body.cust .ord-row,body.sales .ord-row{display:none!important}
   if(!clist||bar)return;
   bar=document.createElement('div');bar.id='sona-ord-bar';bar.hidden=true;
   barBtn=document.createElement('button');barBtn.type='button';
-  barBtn.textContent='↕ Category kram set karo (sindoor/kumkum → kanghi → brush → powder → kajal → mehndi → cream/cosmetic → dhaga/ribbon/hair pin → baaki aakhir me)';
+  barBtn.textContent='↕ Category kram set karo (sindoor/kumkum → kanghi → brush → powder → kajal → mehndi → lipstick → aarsi → kainchi → cream/cosmetic → dhaga/ribbon/hair pin aakhir me)';
   barBtn.onclick=categoryOrder;
   var hint=document.createElement('p');hint.className='mut';
   hint.textContent='Har product ke neeche Kram number likhkar ya ⬆ Upar / ⬇ Neeche dabakar bhi jagah badal sakte ho. Naya product apni category ki line me hi aayega.';
@@ -5625,4 +5631,365 @@ body.cust .ord-row,body.sales .ord-row{display:none!important}
 })();
 </script>
 <!-- /Sona product-order update -->
+<!-- Sona category-tabs update (28 Dec 2026): company khulte order
+     screen ke neeche chipki category row (Sindoor/Kumkum pehle, Kanghi, Brush, Powder,
+     Kajal, Mehndi, Lipstick, Aarsi, Kainchi, Cream/Cosmetic,
+     apni category, Dhaga/Ribbon aakhir me). Tab dabane par sirf usi
+     category ke product; right-left swipe se category badlegi.
+     "Baaki" tab nahi hai: category field ho to wahi, nahi to naam se
+     pehchan, phir bhi na mile to product ke naam ka pehla shabd hi
+     uski category banega, taaki koi product gayab na ho.
+     CUTLERY GOODS me tabs apne-aap chalu; baaki company me owner
+     Companies screen se per-company on/off karega (catTabs company
+     record par save hota hai, wahi purana database/endpoint).
+     Off ho to normal poori list. Search me sab category ke matching
+     product dikhenge. Photo size, rate/type privacy, Hide, cart,
+     WhatsApp/PDF bilkul nahi badle. Is block ko hatane se feature
+     band ho jayega. -->
+<style id="sona-cat-tabs-style">
+#sona-cat-tabs{position:sticky;bottom:calc(env(safe-area-inset-bottom,0px) + 96px);z-index:10;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:6px 8px 2px;margin:2px 0;box-shadow:0 10px 28px rgba(0,0,0,.18)}
+#v-order.sona-cat-on{padding-bottom:190px}
+#v-order.sona-cat-on .item{scroll-margin-bottom:190px}
+#sona-cat-tabs .sona-cat-row{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 6px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+#sona-cat-tabs .sona-cat-row::-webkit-scrollbar{display:none}
+#sona-cat-tabs button{flex:0 0 auto;min-height:44px;padding:8px 16px;border-radius:999px;font-size:15px;font-weight:700;white-space:nowrap}
+#sona-cat-tabs button[aria-selected="true"]{background:var(--acc);border-color:var(--acc);color:var(--on)}
+#sona-cat-tabs .sona-cat-hint{margin:0 2px 4px;font-size:12px;color:var(--mut)}
+#sona-cat-toggle{border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:grid;gap:6px}
+#sona-cat-toggle label{display:flex;gap:10px;align-items:center;font-weight:700}
+#sona-cat-toggle input{width:24px;height:24px;flex:none}
+.cat-field-row{margin-top:8px}
+body.cust .cat-field-row,body.sales .cat-field-row,body.cust #sona-cat-toggle,body.sales #sona-cat-toggle{display:none!important}
+</style>
+<script id="sona-cat-tabs-script">
+(function(){'use strict';
+ if(window.__sonaCatTabs)return;window.__sonaCatTabs=1;
+ function role(){return typeof ROLE==='undefined'?'owner':ROLE}
+ function isOwner(){return role()==='owner'}
+ function curCompany(){try{return (typeof company==='function'&&typeof cid!=='undefined'&&cid)?company(cid):null}catch(e){return null}}
+ function norm(v){return String(v===null||v===undefined?'':v).toUpperCase().replace(/[^A-Z0-9]+/g,' ').trim().replace(/\s+/g,' ')}
+ function title(v){return norm(v).toLowerCase().replace(/\b[a-z]/g,function(c){return c.toUpperCase()})}
+ function isHidden(p){return !!p&&(p.hidden===true||p.hidden==='true'||p.hidden===1)}
+ /* kram: sindoor pehle, dhaga aakhir me. Pehchan ka kram alag hai:
+    SCRUB BRUSH brush me, KAJAL brand mehndi mehndi me, HAIR PIN
+    dhaga me (cream nahi) rahe, isliye CHECK pehle woh dekhta hai. */
+ var DEFS=[
+  {key:'sindoor',label:'Sindoor/Kumkum',rank:0,words:['SINDOOR','SINDUR','KUMKUM','KUM KUM']},
+  {key:'kanghi',label:'Kanghi',rank:1,words:['KANGHI','COMB','FANI']},
+  {key:'brush',label:'Brush',rank:2,words:['BRUSH']},
+  {key:'powder',label:'Powder',rank:3,words:['POWDER','TALCUM','TALC']},
+  {key:'kajal',label:'Kajal',rank:4,words:['KAJAL','EYELINER','EYE LINER']},
+  {key:'mehndi',label:'Mehndi',rank:5,words:['MEHNDI','MEHANDI','HENNA']},
+  {key:'lipstick',label:'Lipstick',rank:6,words:['LIPSTICK','LIP STICK','LIP COLOUR','LIP COLOR']},
+  {key:'aarsi',label:'Aarsi',rank:7,words:['AARSI','ARSI','MIRROR','SHEESHA','SHISHA']},
+  {key:'kainchi',label:'Kainchi',rank:8,words:['KAINCHI','KAINCHEE','SCISSOR','SCISSORS']},
+  {key:'cream',label:'Cream/Cosmetic',rank:9,words:['CREAM','SCRUB','SOAP','ALOEVERA','ALOE','GEL','APRICOT','SPRAY','ENZO','MASK','LOTION','SERUM','FACE WASH','FACEWASH','BLEACH','NAIL POLISH','NAIL PAINT','SHAMPOO','CONDITIONER','HAIR OIL','PERFUME','DEODORANT','FOUNDATION','COMPACT','MASCARA','BLUSH','TONER','CLEANSER','MOISTURIZER','MOISTURISER','SUNSCREEN','WAX','HAIR REMOVER','HAIR REMOVING']},
+  {key:'dhaga',label:'Dhaga/Ribbon',rank:11,words:['DHAGA','THREAD','RIBBON','HAIR PIN','HAIRPIN','SAFETY PIN','BOBBY PIN','HAIR CLIP']}
+ ];
+ var CHECK=[0,1,2,3,5,6,7,8,4,10,9];
+ function matchDef(text){
+  var n=' '+norm(text)+' ';
+  for(var k=0;k<CHECK.length;k++){
+   var d=DEFS[CHECK[k]];
+   for(var i=0;i<d.words.length;i++)if(n.indexOf(' '+d.words[i]+' ')>=0)return d;
+  }
+  return null;
+ }
+ function categoryOf(p){
+  if(!p)return{key:'product',label:'Product',rank:10};
+  var raw=p.category||p.cat||p.categoryName||'';
+  if(norm(raw)){
+   var d=matchDef(raw);
+   if(d)return{key:d.key,label:d.label,rank:d.rank};
+   return{key:'x:'+norm(raw),label:title(raw),rank:10};
+  }
+  var byName=matchDef(p.name||'');
+  if(byName)return{key:byName.key,label:byName.label,rank:byName.rank};
+  var words=norm(p.name).split(' ').filter(function(w){return w.length>=3&&!/^(THE|AND|FOR|NEW|BIG|SMALL|PCS|SET)$/.test(w)});
+  var label=words.length?title(words[0]):'Product';
+  return{key:'x:'+norm(label),label:label,rank:10};
+ }
+ function enabled(c){
+  if(!c)return false;
+  if(c.catTabs===true||c.catTabs==='true'||c.catTabs===1)return true;
+  if(c.catTabs===false||c.catTabs==='false'||c.catTabs===0)return false;
+  return /CUTLERY/i.test(String(c.name||''));
+ }
+ function visibleProducts(){
+  return (typeof products!=='undefined'&&Array.isArray(products))?products.filter(function(p){return !isHidden(p)}):[];
+ }
+ function buildCats(){
+  var map={},out=[];
+  visibleProducts().forEach(function(p){
+   var c=categoryOf(p);
+   if(!map[c.key]){map[c.key]={key:c.key,label:c.label,rank:c.rank,count:0};out.push(map[c.key])}
+   map[c.key].count++;
+  });
+  out.sort(function(a,b){return a.rank-b.rank||a.label.localeCompare(b.label)});
+  return out;
+ }
+ var selected=null,lastCid=null,cats=[],bar=null,row=null,hint=null,barSig='';
+ var toggleBox=null,toggleInput=null,toggleStatus=null;
+ function placeBar(){
+  if(!bar)return;
+  var olist=document.getElementById('olist');if(!olist||!olist.parentNode)return;
+  var total=olist.parentNode.querySelector('.total');
+  /* row product list ke neeche, Save/total ke theek upar chipkegi;
+     total ki asli unchai napkar bottom rakha hai taaki Save/cart na dhake */
+  if(total&&bar.nextSibling!==total)olist.parentNode.insertBefore(bar,total);
+  var h=total?Math.ceil(total.getBoundingClientRect().height||total.offsetHeight||0):0;
+  if(h>0)bar.style.bottom='calc(env(safe-area-inset-bottom,0px) + '+(h+10)+'px)';
+ }
+ function buildBar(){
+  if(bar)return;
+  var olist=document.getElementById('olist');if(!olist)return;
+  bar=document.createElement('div');bar.id='sona-cat-tabs';bar.hidden=true;
+  row=document.createElement('div');row.className='sona-cat-row';row.setAttribute('role','tablist');
+  row.setAttribute('aria-label','Neeche wali category row se category chuno');
+  hint=document.createElement('p');hint.className='sona-cat-hint';
+  hint.textContent='Neeche wali row se category badlo, ya product list par right-left swipe karo.';
+  bar.append(row,hint);
+  placeBar();
+  window.addEventListener('resize',placeBar);
+  attachSwipe(olist);
+ }
+ function buildToggle(){
+  if(toggleBox)return;
+  var cpct=document.getElementById('cpct');
+  var lab=cpct&&cpct.closest?cpct.closest('label'):null;
+  if(!lab||!lab.parentNode)return;
+  toggleBox=document.createElement('div');toggleBox.id='sona-cat-toggle';toggleBox.hidden=true;
+  var label=document.createElement('label');
+  toggleInput=document.createElement('input');toggleInput.type='checkbox';toggleInput.id='sona-cat-tabs-on';
+  var span=document.createElement('span');span.textContent='Category tabs chalu karo (is company ke liye)';
+  label.append(toggleInput,span);
+  toggleStatus=document.createElement('p');toggleStatus.className='mut';toggleStatus.style.margin='0';
+  toggleStatus.textContent='Chalu ho to Order screen ke neeche chipki category row aayegi. Band ho to normal poori list dikhegi. CUTLERY GOODS me ye apne-aap chalu hai.';
+  toggleBox.append(label,toggleStatus);
+  lab.parentNode.insertBefore(toggleBox,lab);
+  toggleInput.onchange=function(){saveToggle(toggleInput.checked)};
+ }
+ async function saveToggle(on){
+  var c=curCompany();
+  if(!isOwner()||!c||typeof cid==='undefined'||!cid)return;
+  if(typeof db==='undefined'||!db||typeof write!=='function'){
+   toggleInput.checked=enabled(c);
+   if(typeof say==='function')say('✕ Category tabs save nahi hua — connection nahi hai. Internet check karke phir try karo.');
+   return;
+  }
+  var at=cid;
+  toggleInput.disabled=true;
+  toggleStatus.textContent='Save ho raha hai…';
+  var ok=await write(db.doc('companies/'+at).update({catTabs:!!on}));
+  toggleInput.disabled=false;
+  if(!ok){
+   toggleInput.checked=enabled(c);
+   toggleStatus.textContent='✕ Save nahi hua. Internet check karke phir try karo.';
+   return;
+  }
+  c.catTabs=!!on;selected=null;
+  toggleStatus.textContent=on?'✓ Category tabs chalu ho gaye is company ke liye.':'✓ Category tabs band ho gaye — normal poori list dikhegi.';
+  if(typeof toast==='function')toast(toggleStatus.textContent);
+  if(typeof render==='function')render();
+ }
+ function paintToggle(){
+  buildToggle();
+  if(!toggleBox)return;
+  var c=curCompany();
+  toggleBox.hidden=!(isOwner()&&c);
+  if(c&&document.activeElement!==toggleInput)toggleInput.checked=enabled(c);
+ }
+ function cardCats(card){
+  var k=card.dataset?card.dataset.k:'';
+  var list=visibleProducts();
+  if(k&&k.indexOf('g:')===0){
+   var grp=k.slice(2);
+   return list.filter(function(p){return p.grp===grp}).map(categoryOf);
+  }
+  var p=list.find(function(x){return x.id===k});
+  return p?[categoryOf(p)]:[];
+ }
+ function applyFilter(){
+  var olist=document.getElementById('olist');if(!olist)return;
+  var c=curCompany(),on=enabled(c)&&cats.length>=2;
+  var q=(document.getElementById('osearch')||{}).value||'';
+  var searching=!!String(q).trim();
+  [].forEach.call(olist.children,function(card){
+   var show=true;
+   if(on&&!searching)show=cardCats(card).some(function(x){return x.key===selected});
+   card.hidden=!show;
+   card.classList.toggle('sona-cat-off',!show);
+  });
+  if(hint)hint.textContent=searching
+   ?'Search me sab category ke matching product dikh rahe hain. Search saaf karte hi neeche wali category row wala kram wapas aayega.'
+   :'Neeche wali row se category badlo, ya product list par right-left swipe karo.';
+ }
+ function paint(scrollActive){
+  buildBar();paintToggle();
+  if(!bar)return;
+  var c=curCompany();
+  if(typeof cid!=='undefined'&&cid!==lastCid){lastCid=cid;selected=null}
+  cats=buildCats();
+  var on=!!(c&&enabled(c)&&cats.length>=2);
+  bar.hidden=!on;
+  var orderView=document.getElementById('v-order');
+  if(orderView)orderView.classList.toggle('sona-cat-on',on);
+  placeBar();
+  if(!on){selected=null;barSig='';applyFilter();return}
+  if(!cats.some(function(x){return x.key===selected}))selected=cats[0].key;
+  var sig=(typeof cid!=='undefined'?cid:'')+'|'+cats.map(function(x){return x.key+':'+x.count}).join('|');
+  if(sig!==barSig){
+   barSig=sig;row.replaceChildren();
+   cats.forEach(function(cat){
+    var b=document.createElement('button');b.type='button';b.setAttribute('role','tab');
+    b.dataset.cat=cat.key;b.textContent=cat.label+' ('+cat.count+')';
+    b.onclick=function(){select(cat.key,true)};
+    row.appendChild(b);
+   });
+  }
+  [].forEach.call(row.children,function(b){
+   var active=b.dataset.cat===selected;
+   b.setAttribute('aria-selected',active?'true':'false');
+   if(active&&scrollActive&&b.scrollIntoView)b.scrollIntoView({block:'nearest',inline:'center'});
+  });
+  applyFilter();
+ }
+ function select(key,scrollActive){
+  if(!cats.some(function(x){return x.key===key}))return false;
+  selected=key;
+  var s=document.getElementById('osearch');
+  if(s&&s.value){s.value='';if(typeof render==='function'){render();paint(scrollActive);return true}}
+  paint(scrollActive);
+  return true;
+ }
+ function move(dir){
+  if(!cats.length)return false;
+  var i=cats.findIndex(function(x){return x.key===selected});
+  if(i<0)i=0;
+  return select(cats[(i+dir+cats.length)%cats.length].key,true);
+ }
+ var swipeStart=null,suppressClickUntil=0;
+ function pointOf(e){
+  var t=(e.changedTouches&&e.changedTouches[0])||(e.touches&&e.touches[0])||e;
+  return{x:t.clientX,y:t.clientY};
+ }
+ function attachSwipe(olist){
+  if(!olist||olist.__sonaCatSwipe)return;olist.__sonaCatSwipe=1;
+  function start(e){
+   if(e.pointerType&&e.pointerType==='mouse')return;
+   if(e.target&&e.target.closest&&e.target.closest('input,button,select,textarea,a,details,label')){swipeStart=null;return}
+   swipeStart=pointOf(e);
+  }
+  function end(e){
+   if(!swipeStart)return;
+   var p=pointOf(e),dx=p.x-swipeStart.x,dy=p.y-swipeStart.y;swipeStart=null;
+   var c=curCompany();
+   if(!enabled(c)||cats.length<2)return;
+   if(Math.abs(dx)>=55&&Math.abs(dx)>Math.abs(dy)*1.4){
+    suppressClickUntil=Date.now()+400;
+    move(dx<0?1:-1);
+   }
+  }
+  olist.addEventListener('touchstart',start,{passive:true});
+  olist.addEventListener('touchend',end,{passive:true});
+  olist.addEventListener('pointerdown',start);
+  olist.addEventListener('pointerup',end);
+  olist.addEventListener('click',function(e){
+   if(Date.now()<suppressClickUntil){e.preventDefault();e.stopPropagation()}
+  },true);
+ }
+ /* ---------- owner: har product par Category field ---------- */
+ if(typeof adminCard==='function'){
+  var origAdminCard=adminCard;
+  adminCard=function(p){
+   var n=origAdminCard(p),cur=p;
+   var rowEl=document.createElement('label');rowEl.className='cat-field-row';
+   rowEl.textContent='Category (tab ka naam — khali chhodo to naam se apne-aap)';
+   var inp=document.createElement('input');inp.placeholder='Jaise Lipstick, Aarsi, Kainchi, Sindoor';
+   inp.setAttribute('aria-label','Category');
+   rowEl.appendChild(inp);n.appendChild(rowEl);
+   inp.onchange=async function(){
+    if(!isOwner())return;
+    var v=norm(inp.value);inp.disabled=true;
+    var ok=false;
+    try{
+     ok=(typeof saveProduct==='function')
+      ?await saveProduct(cid,cur,{category:v})
+      :await write(db.doc('companies/'+cid+'/products/'+cur.id).update({category:v}));
+    }catch(e){ok=false}
+    inp.disabled=false;
+    if(ok){
+     cur.category=v;
+     if(typeof toast==='function')toast('✓ Category save ho gayi — '+(v?title(v):'naam se apne-aap'));
+     if(typeof render==='function')render();
+    }else{
+     inp.value=cur.category||'';
+     if(typeof say==='function')say('✕ Category save nahi hui. Internet check karke phir try karo.');
+    }
+   };
+   var origUpd=n.upd;
+   n.upd=function(r){
+    cur=r;origUpd(r);
+    rowEl.hidden=!isOwner();
+    if(document.activeElement!==inp)inp.value=r.category||'';
+   };
+   return n;
+  };
+ }
+ /* ---------- owner: Edit product me bhi Category field ---------- */
+ var ecat=null;
+ (function(){
+  var ename=document.getElementById('ename');
+  var lab=ename&&ename.closest?ename.closest('label'):null;
+  if(!lab||!lab.parentNode)return;
+  var wrap=document.createElement('label');wrap.className='cat-field-row';
+  wrap.textContent='Category (tab ka naam — khali chhodo to naam se apne-aap)';
+  ecat=document.createElement('input');ecat.id='ecategory';
+  ecat.placeholder='Jaise Lipstick, Aarsi, Kainchi, Sindoor';
+  wrap.appendChild(ecat);
+  lab.parentNode.insertBefore(wrap,lab.nextSibling);
+ })();
+ if(ecat&&typeof openEdit==='function'){
+  var origOpenEdit=openEdit;
+  openEdit=function(p){
+   var r=origOpenEdit(p);
+   var edit=document.getElementById('edit');
+   if(edit&&!edit.hidden)ecat.value=(p&&p.category)||'';
+   return r;
+  };
+ }
+ if(ecat){
+  var esave=document.getElementById('esave');
+  if(esave&&typeof esave.onclick==='function'){
+   var origEsave=esave.onclick;
+   esave.onclick=async function(ev){
+    var before=(typeof ed!=='undefined'&&ed)?{id:ed.id,cid:ed.cid}:null;
+    var v=norm(ecat.value);
+    var r=await origEsave.call(this,ev);
+    var edit=document.getElementById('edit');
+    if(before&&edit&&edit.hidden&&typeof db!=='undefined'&&db&&typeof write==='function'){
+     var p=(typeof products!=='undefined'&&Array.isArray(products))
+      ?products.find(function(x){return x.id===before.id}):null;
+     if(!p||norm(p.category)!==v){
+      if(await write(db.doc('companies/'+before.cid+'/products/'+before.id).update({category:v}))){
+       if(p)p.category=v;
+       if(typeof render==='function')render();
+      }else if(typeof say==='function')say('✕ Category save nahi hui. Product phir kholkar try karo.');
+     }
+    }
+    return r;
+   };
+  }
+ }
+ /* ---------- render ke baad tabs paint (sab role) ---------- */
+ if(typeof render==='function'){
+  var origRender=render;
+  render=function(){var r=origRender.apply(this,arguments);paint(false);return r};
+ }
+ paint(false);
+ window.__catTabs={categoryOf:categoryOf,enabled:enabled,cats:function(){return cats.slice()},
+  selected:function(){return selected},select:select,move:move,paint:paint,placeBar:placeBar};
+})();
+</script>
+<!-- /Sona category-tabs update -->
 </body></html>
