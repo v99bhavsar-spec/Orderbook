@@ -6287,4 +6287,13 @@ html,body{overflow-y:auto}
 })();
 </script>
 <!-- /Sona mouse-wheel update -->
+<!-- Sona fixed category + logo mask fix (28 Dec 2026 live check) -->
+<style id="sona-fixed-cat-logo-style">
+#sona-cat-tabs{position:fixed!important;left:50%;transform:translateX(-50%);width:min(760px,calc(100vw - 16px));bottom:calc(env(safe-area-inset-bottom,0px) + 96px);z-index:18}
+#v-order.sona-cat-on{padding-bottom:210px}
+.sona-logo-anim{background:#fff;border-radius:18px;padding:10px 14px;box-sizing:border-box}
+.sona-logo-anim::before{background-size:calc(100% - 28px) calc(100% - 20px);background-position:center}
+.sona-logo-fill{inset:10px 14px;background:linear-gradient(90deg,#2e1065 0%,#3d1a96 38%,#7c3aed 50%,#3d1a96 62%,#2e1065 100%);background-size:260% 100%;-webkit-mask-size:100% 100%;mask-size:100% 100%;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;-webkit-mask-position:center;mask-position:center;mask-mode:alpha;opacity:1!important}
+</style>
+<script id="sona-fixed-cat-logo-script">(function(){function place(){var bar=document.getElementById('sona-cat-tabs');if(!bar)return;var t=document.querySelector('#v-order .total');var h=t?Math.ceil(t.getBoundingClientRect().height||0):0;if(h>0)bar.style.bottom='calc(env(safe-area-inset-bottom,0px) + '+(h+10)+'px)'}window.addEventListener('resize',place);window.addEventListener('scroll',place,{passive:true});setInterval(place,800);place()})();</script>
 </body></html>
