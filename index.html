@@ -6656,4 +6656,40 @@ body.cust .sona-cat-pencil,body.sales .sona-cat-pencil,body.cust #sona-cat-add,b
 @keyframes sona-arrow-nudge{0%,100%{transform:translateX(0)}50%{transform:translateX(-3px)}}
 @media (prefers-reduced-motion:reduce){#sona-cat-arrow{animation:none}}
 </style>
+<!-- Sona arrow only (28 Dec 2026): patti chhupi ho to sirf chhota sundar <- arrow, Category text/tab nahi. Baaki sab same. -->
+<style id="sona-arrow-only-style">
+#sona-cat-tabs.sona-cat-collapsed{transform:translateX(calc(100% - 50px))!important}
+#sona-cat-arrow{width:44px!important;min-width:44px!important;height:44px!important;min-height:44px!important;padding:0!important;border:0!important;border-left:4px solid #f97316!important;border-radius:12px 0 0 12px!important;background:linear-gradient(120deg,#3d1a96,#7c3aed)!important;color:#fff!important;font-size:28px!important;font-weight:900!important;line-height:44px!important;text-align:center!important;box-shadow:-5px 5px 16px rgba(61,26,150,.35)!important}
+#sona-cat-arrow::after{content:""!important;display:none!important}
+#sona-cat-arrow::before{content:""!important;display:none!important}
+</style>
+<script id="sona-arrow-only-script">(function(){function fix(){var a=document.getElementById('sona-cat-arrow');if(a&&a.textContent!=='‹'){a.textContent='‹';a.setAttribute('aria-label','Category patti kholo');a.title='Category'}}fix();new MutationObserver(fix).observe(document.body,{childList:true,subtree:true,characterData:true});setInterval(fix,1000)})();</script>
+<!-- Sona logo smooth train (28 Dec 2026): letter steps band. Krishna+NX
+     asli purple rang left se right lagatar smooth train jaise bharta hai,
+     kinara naram (feather) hai isliye koi letter aadha kata nahi dikhta;
+     neeche halke rang me poora naam hamesha dikhta hai. SHRI ka S, orange
+     sun aur Beauty Palace strip base me original, bilkul untouched.
+     Sirf waiting logo; arrow/category/database sab same.
+     Ye block hatane se purana letter-step logo wapas aa jayega. -->
+<style id="sona-logo-smooth-style">
+.sona-logo-fill{clip-path:none!important;opacity:1!important;
+ -webkit-mask-image:linear-gradient(90deg,#000 33.333%,rgba(0,0,0,0) 38%)!important;
+ mask-image:linear-gradient(90deg,#000 33.333%,rgba(0,0,0,0) 38%)!important;
+ -webkit-mask-size:300% 100%!important;mask-size:300% 100%!important;
+ -webkit-mask-repeat:no-repeat!important;mask-repeat:no-repeat!important;
+ -webkit-mask-position:57% 0;mask-position:57% 0;
+ animation:sona-logo-smooth-train 3.2s linear infinite!important}
+@keyframes sona-logo-smooth-train{
+ 0%{-webkit-mask-position:57% 0;mask-position:57% 0}
+ 78%,100%{-webkit-mask-position:0% 0;mask-position:0% 0}}
+@media (prefers-reduced-motion:reduce){
+ .sona-logo-fill{animation:none!important;-webkit-mask-position:0% 0;mask-position:0% 0}}
+</style>
+<!-- Sona arrow small simple (28 Dec 2026): patti chhupi ho to bahar sirf
+     chhota simple 36px arrow, bada tab/text nahi. Baaki sab same. -->
+<style id="sona-arrow-small-style">
+#sona-cat-tabs.sona-cat-collapsed{transform:translateX(calc(100% - 42px))!important}
+#sona-cat-arrow{width:36px!important;min-width:36px!important;height:36px!important;min-height:36px!important;padding:0!important;border:0!important;border-left:3px solid #f97316!important;border-radius:10px 0 0 10px!important;background:#3d1a96!important;color:#fff!important;font-size:22px!important;font-weight:900!important;line-height:36px!important;text-align:center!important;box-shadow:none!important;animation:none!important}
+#sona-cat-arrow::after,#sona-cat-arrow::before{content:""!important;display:none!important}
+</style>
 </body></html>
