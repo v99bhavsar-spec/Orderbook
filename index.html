@@ -6642,4 +6642,18 @@ body.cust .sona-cat-pencil,body.sales .sona-cat-pencil,body.cust #sona-cat-add,b
 @keyframes sona-logo-video-train{0%{clip-path:inset(0 100% 0 0)}10%{clip-path:inset(0 78.4% 0 0)}19%{clip-path:inset(0 70.5% 0 0)}28%{clip-path:inset(0 63.6% 0 0)}37%{clip-path:inset(0 58.6% 0 0)}46%{clip-path:inset(0 47.3% 0 0)}55%{clip-path:inset(0 41.4% 0 0)}64%{clip-path:inset(0 31.8% 0 0)}73%{clip-path:inset(0 20% 0 0)}82%,100%{clip-path:inset(0 0 0 0)}}
 @media (prefers-reduced-motion:reduce){.sona-logo-fill{animation:none!important;clip-path:inset(0 0 0 0)}}
 </style>
+<!-- Sona arrow design (28 Dec 2026): category patti chhupi ho to bahar
+     sirf sundar purple/orange tab dikhe — bada ‹ + "Category" likha,
+     easy tap, dekhte hi samajh aaye dabane se patti bahar aayegi.
+     Sirf arrow design; logo/category/database sab same.
+     Ye block hatane se purana chhota arrow wapas aa jayega. -->
+<style id="sona-arrow-design-style">
+#sona-cat-tabs.sona-cat-collapsed{transform:translateX(calc(100% - 108px))!important}
+#sona-cat-arrow{width:102px!important;height:100%!important;min-height:44px!important;padding:0 8px 0 4px!important;border:0!important;border-left:5px solid #f97316!important;border-radius:12px 0 0 12px!important;background:linear-gradient(120deg,#3d1a96 0%,#6d28d9 62%,#9333ea 100%)!important;color:#fff!important;font-size:30px!important;font-weight:900!important;line-height:1!important;letter-spacing:0!important;box-shadow:-6px 6px 18px rgba(61,26,150,.38),inset 0 1px 0 rgba(255,255,255,.35)!important;cursor:pointer;-webkit-tap-highlight-color:transparent;animation:sona-arrow-nudge 1.8s ease-in-out infinite}
+#sona-cat-arrow::after{content:" Category";font-size:13px;font-weight:800;vertical-align:middle;letter-spacing:.2px}
+#sona-cat-arrow:active{filter:brightness(1.18)}
+#sona-cat-arrow:focus-visible{outline:3px solid #f97316;outline-offset:-3px}
+@keyframes sona-arrow-nudge{0%,100%{transform:translateX(0)}50%{transform:translateX(-3px)}}
+@media (prefers-reduced-motion:reduce){#sona-cat-arrow{animation:none}}
+</style>
 </body></html>
