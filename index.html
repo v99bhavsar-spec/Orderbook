@@ -6707,4 +6707,16 @@ body.cust .sona-cat-pencil,body.sales .sona-cat-pencil,body.cust #sona-cat-add,b
 #sona-cat-arrow::after,#sona-cat-arrow::before{content:""!important;display:none!important}
 </style>
 <script id="sona-arrow-quad-script">(function(){function fix(){var a=document.getElementById('sona-cat-arrow');if(a){if(a.textContent!=='<<<<')a.textContent='<<<<';a.title=''}}fix();new MutationObserver(fix).observe(document.body,{childList:true,subtree:true,characterData:true});setInterval(fix,1000)})();</script>
+<!-- Sona arrow blue pill (29 Dec 2026): patti chhupi ho to bahar sirf
+     chhota blue pill box, centre me orange <<<< pura saaf kata nahi,
+     Category text nahi. Logo/category/database sab same. -->
+<style id="sona-arrow-blue-pill-style">
+#sona-cat-tabs.sona-cat-collapsed{transform:translateX(calc(100% - 84px))!important;overflow:visible!important}
+#sona-cat-arrow{position:absolute!important;left:4px!important;top:50%!important;transform:translateY(-50%)!important;width:76px!important;min-width:76px!important;height:38px!important;min-height:38px!important;padding:0!important;border:0!important;border-radius:999px!important;background:#1d5cff!important;color:#ff8c1a!important;font-size:23px!important;font-weight:900!important;line-height:1!important;letter-spacing:1px!important;text-align:center!important;white-space:nowrap!important;overflow:visible!important;box-sizing:border-box!important;box-shadow:0 3px 10px rgba(29,92,255,.35)!important;animation:none!important;cursor:pointer;-webkit-tap-highlight-color:transparent}
+#sona-cat-tabs.sona-cat-collapsed #sona-cat-arrow{display:flex!important;align-items:center!important;justify-content:center!important}
+#sona-cat-arrow::after,#sona-cat-arrow::before{content:""!important;display:none!important}
+#sona-cat-arrow:active{filter:brightness(1.15)}
+#sona-cat-arrow:focus-visible{outline:3px solid #ff8c1a;outline-offset:2px}
+</style>
+<script id="sona-arrow-blue-pill-script">(function(){function fix(){var a=document.getElementById('sona-cat-arrow');if(a){if(a.textContent!=='<<<<')a.textContent='<<<<';a.title='';a.setAttribute('aria-label','Category patti kholo')}}fix();new MutationObserver(fix).observe(document.body,{childList:true,subtree:true,characterData:true});setInterval(fix,1000)})();</script>
 </body></html>
