@@ -311,7 +311,7 @@ start();})();
 </div>
 
 <div class="view" id="v-customers" hidden>
-  <section><h2>Customers <span id="cpend"></span></h2><p class="mut">A new phone or computer asks here first. Approve or Block. You also get a WhatsApp message.</p><div id="clist2" class="stack"></div><p class="mut" id="cempty2"></p></section>
+  <section><h2>Customers <span id="cpend"></span></h2><p class="mut">Customer list: ✓ Accept, 🚫 Block (website band), ✏️ Edit, 🗑 Delete. New customer aane par WhatsApp message bhi aata hai.</p><div id="clist2" class="stack"></div><p class="mut" id="cempty2"></p></section>
   <section><h2>What they did</h2><div id="alist" class="stack"></div><p class="mut" id="aempty"></p></section>
 </div>
 <div class="view" id="v-settings" hidden>
@@ -774,8 +774,23 @@ function renderCust(){
     el('div',{},el('b',{textContent:d.name||'?'}),' ',el('span',{className:'pill '+d.status,textContent:d.status})),
     el('div',{className:'mut',textContent:[d.phone,d.town].filter(Boolean).join(' · ')+' · last seen '+ago(d.seen)}),
     el('div',{className:'row'},
-      d.status!=='approved'?el('button',{className:'fill grow',textContent:'Approve',onclick:()=>setS(d,'approved')}):'',
-      d.status!=='blocked'?el('button',{className:'grow',textContent:'Block',onclick:()=>setS(d,'blocked')}):''))));
+      d.status!=='approved'?el('button',{className:'fill grow',textContent:'✓ Accept',onclick:()=>setS(d,'approved')}):'',
+      d.status!=='blocked'?el('button',{className:'grow',textContent:'🚫 Block',onclick:()=>setS(d,'blocked')}):'',
+      el('button',{className:'grow',textContent:'✏️ Edit',onclick:()=>{
+        const name=prompt('Customer ka naam',d.name||'');if(name===null)return;
+        const town=prompt('Gaon / Town',d.town||'');if(town===null)return;
+        const phone=prompt('Mobile number',d.phone||'');if(phone===null)return;
+        db.collection('devices').doc(d.id).update({name:name.trim().toUpperCase(),town:town.trim(),phone:phone.trim()})
+          .then(()=>say('✓ Customer update ho gaya: '+name.trim().toUpperCase()))
+          .catch(()=>say('✕ Update nahi hua. Internet check karo.'));
+      }}),
+      el('button',{className:'grow',textContent:'🗑 Delete',onclick:e=>{
+        const b=e.target;
+        if(!b.dataset.s){b.dataset.s=1;b.textContent='Pakka delete?';setTimeout(()=>{b.dataset.s='';b.textContent='🗑 Delete'},4000);return}
+        db.collection('devices').doc(d.id).delete()
+          .then(()=>say('✓ Customer delete ho gaya: '+(d.name||'')))
+          .catch(()=>say('✕ Delete nahi hua. Internet check karo.'));
+      }})))));
   $('cempty2').textContent=devs.length?'':'No customer has opened the link yet.';
   $('alist').replaceChildren(...acts.map(a=>el('div',{className:'line'},el('div',{className:'grow'},el('b',{textContent:a.name||''}),' ',a.what||''),el('span',{className:'mut',textContent:ago(a.at)}))));
   $('aempty').textContent=acts.length?'':'Nothing yet.'}
