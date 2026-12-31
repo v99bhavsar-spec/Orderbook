@@ -6763,4 +6763,39 @@ body.cust .sona-cat-pencil,body.sales .sona-cat-pencil,body.cust #sona-cat-add,b
 #sona-cat-tabs.sona-cat-collapsed{transform:translateX(calc(100% - 50px))!important;background:transparent!important;border:0!important;box-shadow:none!important;border-radius:0!important;overflow:visible!important}
 #sona-cat-tabs.sona-cat-collapsed #sona-cat-arrow{left:8px!important;background:transparent!important;border:0!important;box-shadow:none!important;outline:none!important}
 </style>
+
+<!-- Sona fixed order strip (31 Dec 2026): order/cart patti screen ke neeche lock,
+     product list uske upar scroll hogi. Category patti upar, photo size,
+     type/rate privacy aur Drive database/endpoint nahi badle. -->
+<style id="sona-fixed-order-strip-style">
+#v-order:not([hidden]) .total{
+  position:fixed!important;left:50%;transform:translateX(-50%);
+  width:min(720px,calc(100vw - 32px));
+  bottom:calc(env(safe-area-inset-bottom,0px) + 8px);
+  z-index:19;margin:0;
+}
+#v-order{padding-bottom:120px}
+#v-order .item{scroll-margin-bottom:130px}
+</style>
+<script id="sona-fixed-order-strip-script">(function(){'use strict';
+ if(window.__sonaFixedOrderStrip)return;window.__sonaFixedOrderStrip=1;
+ function fit(){
+  var v=document.getElementById('v-order');
+  var t=v?v.querySelector('.total'):null;
+  if(!v||!t||v.hidden)return;
+  var h=Math.ceil(t.getBoundingClientRect().height||0);
+  if(h>0){
+   /* aakhiri product/cart patti ke neeche na dhake */
+   v.style.paddingBottom=(h+36)+'px';
+  }
+ }
+ window.addEventListener('resize',fit);
+ window.addEventListener('orientationchange',fit);
+ if(window.ResizeObserver){
+  var t=document.querySelector('#v-order .total');
+  if(t)new ResizeObserver(fit).observe(t);
+ }
+ new MutationObserver(fit).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden']});
+ setInterval(fit,1000);fit();
+})();</script>
 </body></html>
