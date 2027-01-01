@@ -6798,4 +6798,273 @@ body.cust .sona-cat-pencil,body.sales .sona-cat-pencil,body.cust #sona-cat-add,b
  new MutationObserver(fit).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden']});
  setInterval(fit,1000);fit();
 })();</script>
+<!-- Sona customer + salesman company hide (1 Jan 2027): owner kisi ek customer
+     ke liye brand/company tick karke hide kar sakta hai. Woh customer
+     login kare to woh company/products use nahi dikhenge. Owner aur
+     salesman ko sab dikhega. Save party record par hiddenCompanies
+     (company ids) me hota hai; asal rok server (Code.gs) lagata hai,
+     taaki hidden company ka naam/rate customer ke phone tak jaye hi
+     nahi. Type/rate privacy pehle jaisi hi hai. -->
+<style id="sona-brand-hide-style">
+#sona-bh-box{position:fixed;inset:0;z-index:60;background:#000a;display:grid;place-items:end center;padding:12px}
+#sona-bh-box[hidden]{display:none!important}
+#sona-bh-card{background:#fff;color:#111;width:min(560px,100%);max-height:88vh;overflow:auto;border-radius:18px;padding:16px;display:grid;gap:10px;box-shadow:0 18px 50px #0008}
+#sona-bh-card h2{margin:0;font-size:19px}
+#sona-bh-list{display:grid;gap:6px}
+#sona-bh-list label{display:flex;gap:10px;align-items:center;border:1px solid #ddd;border-radius:12px;padding:11px 12px;font-weight:700;cursor:pointer}
+#sona-bh-list input{width:22px;height:22px;flex:none}
+#sona-bh-list label:has(input:checked){background:#fef2f2;border-color:#dc2626}
+#sona-bh-msg{margin:0;font-weight:800;min-height:20px}
+.sona-bh-btn{white-space:nowrap}
+</style>
+<script id="sona-brand-hide-script">
+(function(){
+  'use strict';
+  if(window.__sonaBrandHide)return;window.__sonaBrandHide=1;
+  function role(){try{return ROLE}catch(e){return ''}}
+  function hiddenIds(){
+    try{
+      var m=(typeof ME!=='undefined'&&ME)||{};
+      var a=m.hiddenCompanies||(m.party&&m.party.hiddenCompanies)||[];
+      return Array.isArray(a)?a.map(String):[];
+    }catch(e){return []}
+  }
+  function allowedIds(){ /* salesman: null = sab company, array = sirf tick wali */
+    try{var m=(typeof ME!=='undefined'&&ME)||{};
+      return Array.isArray(m.allowedCompanies)?m.allowedCompanies.map(String):null;
+    }catch(e){return null}
+  }
+  /* ---------- customer/salesman: hide company screen/cart se bahar ---------- */
+  function applyCustomerHide(){
+    var hid=[];
+    if(role()==='customer')hid=hiddenIds();
+    else if(role()==='sales'){
+      var allow=allowedIds();if(!allow)return;
+      var aset={};allow.forEach(function(id){aset[id]=1});
+      hid=(typeof companies!=='undefined'&&Array.isArray(companies)?companies:[])
+        .map(function(c){return String(c.id)}).filter(function(id){return !aset[id]});
+      /* select me aayi company bhi (companies list der se aaye to) */
+      var sel0=document.getElementById('ocompany');
+      if(sel0)[].slice.call(sel0.options).forEach(function(o){
+        if(o.value&&!aset[o.value]&&hid.indexOf(o.value)<0)hid.push(o.value)});
+    }else return;
+    if(!hid.length)return;
+    var set={};hid.forEach(function(id){set[id]=1});
+    ['ocompany','ccompany'].forEach(function(id){
+      var sel=document.getElementById(id);if(!sel)return;
+      [].slice.call(sel.options).forEach(function(o){if(set[o.value])o.remove()});
+    });
+    try{
+      if(typeof cid!=='undefined'&&set[cid]){
+        cid='';products=[];loaded.products=false;
+        if(typeof unsub!=='undefined'&&unsub){try{unsub()}catch(e){}unsub=null}
+        var ol=document.getElementById('olist');if(ol)ol.replaceChildren();
+        var oe=document.getElementById('oempty');
+        if(oe)oe.textContent='Choose a company to see its products.';
+      }
+      if(typeof cart!=='undefined'&&cart&&cart.lines){
+        var removed=false;
+        Object.keys(cart.lines).forEach(function(k){
+          var l=cart.lines[k];
+          if(l&&set[String(l.cid||'')]){delete cart.lines[k];removed=true}
+        });
+        if(removed&&typeof keep==='function')keep();
+      }
+    }catch(e){}
+  }
+  try{
+    if(typeof render==='function'){
+      var origRender=render;
+      render=function(){
+        /* render ke time hi sirf dikhne wali company rakho, taaki
+           option list sahi bane (hide wali option bane hi nahi) */
+        var swap=null;
+        try{
+          if((role()==='customer'||role()==='sales')&&
+             typeof companies!=='undefined'&&Array.isArray(companies)){
+            var hid=role()==='customer'?hiddenIds():null;
+            var allow=role()==='sales'?allowedIds():null;
+            if(hid||allow){
+              swap=companies;
+              companies=companies.filter(function(c){
+                return hid?hid.indexOf(String(c.id))<0:allow.indexOf(String(c.id))>=0});
+            }
+          }
+        }catch(e){swap=null}
+        try{var r=origRender.apply(this,arguments)}
+        finally{if(swap)companies=swap}
+        applyCustomerHide();return r};
+    }
+  }catch(e){}
+  /* ---------- owner: tick wala panel ---------- */
+  var box=document.createElement('div');box.id='sona-bh-box';box.hidden=true;
+  box.innerHTML='<div id="sona-bh-card" role="dialog" aria-modal="true">'+
+    '<h2 id="sona-bh-title">🏷 Brand Hide</h2>'+
+    '<p class="mut" style="margin:0">Jis brand par tick karoge, woh is customer ko login par <b>nahi dikhega</b>. Baaki sab brand dikhenge. Owner/salesman ko sab dikhega.</p>'+
+    '<div id="sona-bh-list"></div>'+
+    '<p id="sona-bh-msg" role="status"></p>'+
+    '<div class="row"><button class="fill grow" id="sona-bh-save">✓ Save karo</button>'+
+    '<button class="grow" id="sona-bh-close">Band karo</button></div></div>';
+  document.body.appendChild(box);
+  var curParty=null,curSalesman=null;
+  function msg(t,ok){var m=document.getElementById('sona-bh-msg');
+    m.textContent=t;m.style.color=ok===true?'#136b46':ok===false?'#a02020':'#111'}
+  function openPanel(party){
+    if(role()!=='owner')return;
+    curParty=party;curSalesman=null;
+    document.querySelector('#sona-bh-card p').innerHTML=
+      'Jis brand par tick karoge, woh is customer ko login par <b>nahi dikhega</b>. Baaki sab brand dikhenge. Owner/salesman ko sab dikhega.';
+    document.getElementById('sona-bh-title').textContent=
+      '🏷 Brand Hide — '+(party.name||'Customer');
+    var list=document.getElementById('sona-bh-list');list.replaceChildren();
+    var hid={};(Array.isArray(party.hiddenCompanies)?party.hiddenCompanies:[])
+      .forEach(function(id){hid[String(id)]=1});
+    var cs=(typeof companies!=='undefined'&&Array.isArray(companies)?companies:[])
+      .slice().sort(function(a,b){return String(a.name).localeCompare(String(b.name))});
+    if(!cs.length){list.textContent='Abhi koi company nahi hai.'}
+    cs.forEach(function(c){
+      var lab=document.createElement('label');
+      var cb=document.createElement('input');
+      cb.type='checkbox';cb.value=c.id;cb.checked=!!hid[String(c.id)];
+      cb.setAttribute('aria-label','Hide '+(c.name||'company'));
+      var sp=document.createElement('span');
+      sp.textContent=(c.name||'Company')+(cb.checked?' — abhi hidden hai':'');
+      lab.append(cb,sp);list.appendChild(lab);
+    });
+    msg('');box.hidden=false;
+  }
+  function openSalesmanPanel(sm){
+    if(role()!=='owner')return;
+    curSalesman=sm;curParty=null;
+    document.getElementById('sona-bh-title').textContent=
+      '🏷 Company Tick — '+(sm.sid?sm.sid+' · ':'')+(sm.name||'Salesman');
+    document.querySelector('#sona-bh-card p').innerHTML=
+      'Jis company par tick hai, <b>sirf wohi is salesman ko dikhegi</b>, baaki sab hide rahengi. Nayi company aaye to yahan tick karna padega.';
+    var list=document.getElementById('sona-bh-list');list.replaceChildren();
+    var allow=Array.isArray(sm.allowedCompanies)?sm.allowedCompanies.map(String):null;
+    var cs=(typeof companies!=='undefined'&&Array.isArray(companies)?companies:[])
+      .slice().sort(function(a,b){return String(a.name).localeCompare(String(b.name))});
+    if(!cs.length)list.textContent='Abhi koi company nahi hai.';
+    cs.forEach(function(c){
+      var lab=document.createElement('label');
+      var cb=document.createElement('input');
+      cb.type='checkbox';cb.value=c.id;
+      cb.checked=!allow||allow.indexOf(String(c.id))>=0;
+      cb.setAttribute('aria-label','Show '+(c.name||'company'));
+      var sp=document.createElement('span');
+      sp.textContent=(c.name||'Company')+(cb.checked?' — dikhegi':' — hide hai');
+      lab.append(cb,sp);list.appendChild(lab);
+    });
+    msg('');box.hidden=false;
+  }
+  document.getElementById('sona-bh-close').onclick=function(){box.hidden=true};
+  box.addEventListener('click',function(e){if(e.target===box)box.hidden=true});
+  document.getElementById('sona-bh-save').onclick=async function(){
+    if((!curParty&&!curSalesman)||role()!=='owner')return;
+    var btn=this,ids=[].slice.call(
+      document.querySelectorAll('#sona-bh-list input:checked'))
+      .map(function(x){return x.value});
+    btn.disabled=true;var old=btn.textContent;btn.textContent='⏳ Save ho raha hai…';
+    msg('⏳ Save ho raha hai, wait karo…');
+    try{
+      if(curSalesman){
+        var sr=await call({op:'savesalesman',id:curSalesman.id,name:curSalesman.name,
+          mobile:curSalesman.mobile,password:'',active:curSalesman.active!==false,
+          locations:curSalesman.locations||[],perms:curSalesman.perms||{},
+          allowedCompanies:ids});
+        if(!sr.data||JSON.stringify(sr.data.allowedCompanies||null)!==JSON.stringify(ids))
+          throw new Error('old_backend');
+        curSalesman.allowedCompanies=ids;
+        msg('✓ Save ho gaya — is salesman ko sirf '+ids.length+' company dikhengi, baaki hide.',true);
+        if(typeof say==='function')say('✓ Salesman company tick save ho gaya: '+
+          (curSalesman.name||'')+' ko '+ids.length+' company dikhengi.');
+        if(typeof toast==='function')toast('✓ Salesman company save ho gaya');
+        decorate();setTimeout(function(){box.hidden=true},900);
+        btn.disabled=false;btn.textContent=old;return;
+      }
+      await db.doc('parties/'+curParty.id).update({hiddenCompanies:ids});
+      curParty.hiddenCompanies=ids;
+      try{var pp=parties.find(function(x){return x.id===curParty.id});
+        if(pp)pp.hiddenCompanies=ids}catch(e){}
+      msg('✓ Save ho gaya — '+ids.length+' brand is customer ko nahi dikhenge.',true);
+      if(typeof say==='function')say('✓ Brand hide save ho gaya: '+(curParty.name||'')+
+        ' ko '+ids.length+' brand nahi dikhenge.');
+      if(typeof toast==='function')toast('✓ Brand hide save ho gaya');
+      decorate();
+      setTimeout(function(){box.hidden=true},900);
+    }catch(e){
+      msg(e&&e.message==='old_backend'?
+        '✕ Save nahi hua — pehle naya Code.gs Deploy (New version) karo, phir tick save hoga.':
+        '✕ Save nahi hua. Internet check karke phir Save dabao.',false);
+      if(typeof say==='function')say('✕ Brand hide save nahi hua. Internet check karo.');
+    }
+    btn.disabled=false;btn.textContent=old;
+  };
+  /* ---------- Customers / Parties card par button ---------- */
+  function partyForCard(card){
+    try{
+      var txt=card.textContent||'';
+      var dev=(typeof devs!=='undefined'&&Array.isArray(devs)?devs:[])
+        .find(function(d){return d.pid&&((d.phone&&txt.indexOf(d.phone)>=0)||
+          (d.cid&&txt.indexOf(d.cid)>=0))});
+      if(dev)return parties.find(function(p){return p.id===dev.pid})||
+        {id:dev.pid,name:dev.name||'',hiddenCompanies:[]};
+      return (typeof parties!=='undefined'&&Array.isArray(parties)?parties:[])
+        .find(function(p){return (p.cid&&txt.indexOf(p.cid)>=0)||
+          (p.phone&&txt.indexOf(p.phone)>=0&&p.name&&
+           txt.toUpperCase().indexOf(String(p.name).toUpperCase())>=0)});
+    }catch(e){return null}
+  }
+  function decorate(){
+    if(role()!=='owner')return;
+    [['clist2','.item'],['plist',':scope > div']].forEach(function(pair){
+      var host=document.getElementById(pair[0]);if(!host)return;
+      host.querySelectorAll(pair[1]).forEach(function(card){
+        var party=partyForCard(card);if(!party)return;
+        var n=Array.isArray(party.hiddenCompanies)?party.hiddenCompanies.length:0;
+        var oldBtn=card.querySelector('.sona-bh-btn');
+        if(oldBtn){var lab='🏷 Brand Hide'+(n?' ('+n+' hidden)':'');if(oldBtn.textContent!==lab)oldBtn.textContent=lab;return}
+        var b=document.createElement('button');
+        b.type='button';b.className='grow sona-bh-btn';
+        b.textContent='🏷 Brand Hide'+(n?' ('+n+' hidden)':'');
+        b.onclick=function(ev){ev.stopPropagation();
+          var fresh=(typeof parties!=='undefined'?parties:[])
+            .find(function(p){return p.id===party.id})||party;
+          openPanel(fresh)};
+        var row=card.querySelector('.row')||card;
+        row.appendChild(b);
+      });
+    });
+  }
+  function decorateSalesmen(){
+    if(role()!=='owner')return;
+    var host=document.getElementById('smlist');if(!host)return;
+    host.querySelectorAll(':scope > .line').forEach(function(card){
+      var txt=card.textContent||'';
+      var sm=(typeof smRows!=='undefined'&&Array.isArray(smRows)?smRows:[])
+        .find(function(x){return (x.sid&&txt.indexOf(x.sid)>=0)||
+          (x.mobile&&txt.indexOf(x.mobile)>=0)});
+      if(!sm)return;
+      var label='🏷 Company Tick'+(Array.isArray(sm.allowedCompanies)?
+        ' ('+sm.allowedCompanies.length+' dikhegi)':' (sab dikhegi)');
+      var oldBtn=card.querySelector('.sona-sm-btn');
+      if(oldBtn){if(oldBtn.textContent!==label)oldBtn.textContent=label;return}
+      var b=document.createElement('button');
+      b.type='button';b.className='sona-sm-btn';b.textContent=label;
+      b.onclick=function(ev){ev.stopPropagation();
+        var fresh=(typeof smRows!=='undefined'?smRows:[])
+          .find(function(x){return x.id===sm.id})||sm;
+        openSalesmanPanel(fresh)};
+      card.appendChild(b);
+    });
+  }
+  var origDecorate=decorate;
+  decorate=function(){origDecorate();decorateSalesmen()};
+  new MutationObserver(function(){decorate();applyCustomerHide()})
+    .observe(document.body,{childList:true,subtree:true});
+  setInterval(function(){decorate();applyCustomerHide()},1500);
+  decorate();applyCustomerHide();
+  window.__brandHide={open:openPanel,openSalesman:openSalesmanPanel,hiddenIds:hiddenIds,allowedIds:allowedIds,apply:applyCustomerHide};
+})();
+</script>
 </body></html>
